@@ -53,6 +53,7 @@ L2_CATEGORY_ID = 1233
 EXCLUDE_WORDS = [
     "puzzel", "puzzle", "jigsaw", "insert",
     "hot wheels", "hotwheels", "matchbox", "buggy",  # Dune Buggy toy cars
+    "volkswagen", "miniatuur",  # model VW buses matching "Bus"
 ]
 
 # Post a short summary to Discord on every run, even when nothing new was found,
@@ -201,6 +202,11 @@ def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
     data = r.json()
     results = []
     for lst in data.get("listings", []):
+        cat = lst.get("categoryId")
+        if cat is not None and str(cat) != str(L2_CATEGORY_ID):
+            # Marktplaats mixes in (promoted) listings from other categories; drop them.
+            print(f"    skip other category {cat}: {(lst.get('title') or '')[:60]}")
+            continue
         price_info = lst.get("priceInfo") or {}
         cents = price_info.get("priceCents") or 0
         ptype = price_info.get("priceType") or ""
@@ -220,6 +226,7 @@ def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
                 "url": vip if vip.startswith("http") else MP_BASE + vip,
                 "city": (lst.get("location") or {}).get("cityName") or "",
                 "date": lst.get("date") or "",
+                "category": cat,
                 "image": ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
                 or (lst.get("imageUrls") or [None])[0],
             }
@@ -346,6 +353,7 @@ def main() -> int:
             if is_excluded(lst["title"]):
                 continue
             new_matches.append({**lst, "game": g["name"], "max_price": g["max_price"]})
+            print(f"    match: €{lst['price']:.2f} [cat {lst.get('category')}] {lst['title'][:60]}")
             seen.add(lst["id"])
         print(f"  {g['name']} (≤ €{g['max_price']:.0f}): {len(listings)} listings checked")
         time.sleep(2)  # be polite
