@@ -2,7 +2,7 @@ name: Daily Marktplaats check
 
 on:
   schedule:
-    - cron: "17 7 * * *"   # every day ~08:17 Amsterdam (winter time)
+    - cron: "0 8 * * *"    # 09:00 Amsterdam in winter (10:00 in summer; GitHub uses UTC)
   workflow_dispatch:        # lets you run it manually from the Actions tab
 
 permissions:
