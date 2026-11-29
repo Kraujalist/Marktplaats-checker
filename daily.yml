@@ -1,0 +1,36 @@
+name: Daily Marktplaats check
+
+on:
+  schedule:
+    - cron: "17 7 * * *"   # every day ~08:17 Amsterdam (winter time)
+  workflow_dispatch:        # lets you run it manually from the Actions tab
+
+permissions:
+  contents: write           # needed to save seen.json back to the repo
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Run watcher
+        env:
+          BGG_USERNAME: ${{ secrets.BGG_USERNAME }}
+          BGG_TOKEN: ${{ secrets.BGG_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python watch.py
+
+      - name: Save seen listings
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add seen.json
+          git diff --cached --quiet || git commit -m "Update seen listings"
+          git push

@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""
+BGG wishlist -> Marktplaats price watcher -> Discord.
+
+Reads your BoardGameGeek wishlist, searches Marktplaats for each game,
+and posts new listings at or under your max price to a Discord webhook.
+
+Set your max price per game in the BGG wishlist comment (or regular comment):
+    max: 25
+Optionally override the search text:
+    max: 25 | q: splendor duel
+Games without a "max:" use DEFAULT_MAX_PRICE (EUR 15).
+
+Environment variables:
+    BGG_USERNAME         your BGG username (required)
+    BGG_TOKEN            BGG XML API token (required, from boardgamegeek.com/applications)
+    DISCORD_WEBHOOK_URL  Discord channel webhook URL (required unless DRY_RUN=1)
+    DRY_RUN=1            print matches instead of posting to Discord
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+import unicodedata
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import requests
+
+BGG_COLLECTION_URL = "https://boardgamegeek.com/xmlapi2/collection"
+MP_SEARCH_URL = "https://www.marktplaats.nl/lrp/api/search"
+MP_BASE = "https://www.marktplaats.nl"
+SEEN_FILE = Path(__file__).with_name("seen.json")
+USER_AGENT = "Mozilla/5.0 (compatible; bgg-marktplaats-watch/1.0; personal use)"
+
+# Max price (EUR) for wishlist games without a "max:" comment. Set to None to skip those games.
+DEFAULT_MAX_PRICE: float | None = 15.0
+
+# Price types that carry a usable asking price.
+PRICED_TYPES = {"FIXED", "MIN_BID", "FAST_BID", "BID_FROM"}
+
+MAX_RE = re.compile(r"max\s*[:=]\s*€?\s*(\d+(?:[.,]\d{1,2})?)", re.I)
+QUERY_RE = re.compile(r"q\s*[:=]\s*([^|\n]+)", re.I)
+STOPWORDS = {"the", "of", "a", "an", "and", "de", "het", "een", "en", "edition", "editie"}
+
+
+# ---------------------------------------------------------------- helpers
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9 ]+", " ", text.lower()).strip()
+
+
+def key_words(name: str) -> list[str]:
+    words = [w for w in normalize(name).split() if w not in STOPWORDS]
+    return words or normalize(name).split()
+
+
+def title_matches(game_query: str, listing_title: str) -> bool:
+    """All significant words of the game name must appear in the listing title."""
+    title_words = set(normalize(listing_title).split())
+    return all(w in title_words for w in key_words(game_query))
+
+
+def parse_comment(comment: str) -> tuple[float | None, str | None]:
+    m = MAX_RE.search(comment or "")
+    max_price = float(m.group(1).replace(",", ".")) if m else None
+    q = QUERY_RE.search(comment or "")
+    query = q.group(1).strip() if q else None
+    return max_price, query
+
+
+def load_seen() -> set[str]:
+    if SEEN_FILE.exists():
+        try:
+            return set(json.loads(SEEN_FILE.read_text()))
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return set()
+
+
+def save_seen(seen: set[str]) -> None:
+    SEEN_FILE.write_text(json.dumps(sorted(seen), indent=0))
+
+
+# ---------------------------------------------------------------- BGG
+
+def fetch_wishlist(username: str, token: str) -> list[dict]:
+    params = {"username": username, "wishlist": 1}
+    headers = {"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT}
+    # BGG answers 202 while it builds the collection; retry until 200.
+    for attempt in range(8):
+        r = requests.get(BGG_COLLECTION_URL, params=params, headers=headers, timeout=30)
+        if r.status_code == 200:
+            break
+        if r.status_code in (202, 429, 500, 503):
+            time.sleep(5 * (attempt + 1))
+            continue
+        r.raise_for_status()
+    else:
+        raise RuntimeError("BGG kept returning 202/errors; try again later.")
+
+    root = ET.fromstring(r.content)
+    if root.tag == "errors":
+        msg = root.findtext(".//message") or "unknown error"
+        raise RuntimeError(f"BGG error: {msg}")
+
+    games = []
+    for item in root.findall("item"):
+        name = item.findtext("name") or ""
+        comment = " ".join(
+            filter(None, [item.findtext("wishlistcomment"), item.findtext("comment")])
+        )
+        max_price, query = parse_comment(comment)
+        if max_price is None:
+            max_price = DEFAULT_MAX_PRICE
+        games.append(
+            {
+                "id": item.get("objectid"),
+                "name": name,
+                "max_price": max_price,
+                "query": query or name,
+            }
+        )
+    return games
+
+
+# ---------------------------------------------------------------- Marktplaats
+
+def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
+    params = {
+        "query": query,
+        "limit": 50,
+        "offset": 0,
+        "sortBy": "SORT_INDEX",
+        "sortOrder": "DECREASING",
+    }
+    r = session.get(MP_SEARCH_URL, params=params, timeout=30)
+    r.raise_for_status()
+    data = r.json()
+    results = []
+    for lst in data.get("listings", []):
+        price_info = lst.get("priceInfo") or {}
+        cents = price_info.get("priceCents") or 0
+        ptype = price_info.get("priceType") or ""
+        if ptype == "FREE":
+            price = 0.0
+        elif ptype in PRICED_TYPES and cents > 0:
+            price = cents / 100
+        else:
+            continue  # "zie omschrijving", "ruilen", etc.
+        vip = lst.get("vipUrl") or ""
+        results.append(
+            {
+                "id": str(lst.get("itemId")),
+                "title": lst.get("title") or "",
+                "price": price,
+                "price_type": ptype,
+                "url": vip if vip.startswith("http") else MP_BASE + vip,
+                "city": (lst.get("location") or {}).get("cityName") or "",
+                "image": ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
+                or (lst.get("imageUrls") or [None])[0],
+            }
+        )
+    return results
+
+
+# ---------------------------------------------------------------- Discord
+
+def post_to_discord(webhook: str, matches: list[dict]) -> None:
+    embeds = []
+    for m in matches:
+        bid = " (bieden)" if m["price_type"] in {"FAST_BID", "MIN_BID", "BID_FROM"} else ""
+        embed = {
+            "title": m["title"][:256],
+            "url": m["url"],
+            "description": (
+                f"**€{m['price']:.2f}**{bid} · max €{m['max_price']:.0f}\n"
+                f"Wishlist: {m['game']}" + (f" · {m['city']}" if m["city"] else "")
+            ),
+            "color": 0xF2A900,
+        }
+        img = m.get("image")
+        if img:
+            embed["thumbnail"] = {"url": img if img.startswith("http") else "https:" + img}
+        embeds.append(embed)
+
+    # Discord allows max 10 embeds per message.
+    for i in range(0, len(embeds), 10):
+        payload = {"username": "Marktplaats Watch", "embeds": embeds[i : i + 10]}
+        r = requests.post(webhook, json=payload, timeout=30)
+        if r.status_code == 429:
+            time.sleep(float(r.json().get("retry_after", 2)))
+            r = requests.post(webhook, json=payload, timeout=30)
+        r.raise_for_status()
+        time.sleep(1)
+
+
+# ---------------------------------------------------------------- main
+
+def main() -> int:
+    username = os.environ.get("BGG_USERNAME")
+    token = os.environ.get("BGG_TOKEN")
+    webhook = os.environ.get("DISCORD_WEBHOOK_URL")
+    dry_run = os.environ.get("DRY_RUN") == "1"
+
+    if not username or not token:
+        print("Set BGG_USERNAME and BGG_TOKEN.", file=sys.stderr)
+        return 2
+    if not webhook and not dry_run:
+        print("Set DISCORD_WEBHOOK_URL (or DRY_RUN=1).", file=sys.stderr)
+        return 2
+
+    games = fetch_wishlist(username, token)
+    watched = [g for g in games if g["max_price"] is not None]
+    print(f"Wishlist: {len(games)} games, {len(watched)} with a max price.")
+
+    seen = load_seen()
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+
+    new_matches = []
+    for g in watched:
+        try:
+            listings = search_marktplaats(g["query"], session)
+        except (requests.RequestException, ValueError) as e:
+            print(f"  ! {g['name']}: search failed ({e})")
+            continue
+        for lst in listings:
+            if lst["id"] in seen:
+                continue
+            if lst["price"] > g["max_price"]:
+                continue
+            if not title_matches(g["query"], lst["title"]):
+                continue
+            new_matches.append({**lst, "game": g["name"], "max_price": g["max_price"]})
+            seen.add(lst["id"])
+        print(f"  {g['name']} (≤ €{g['max_price']:.0f}): {len(listings)} listings checked")
+        time.sleep(2)  # be polite
+
+    print(f"New matches: {len(new_matches)}")
+    if new_matches:
+        if dry_run:
+            for m in new_matches:
+                print(f"  €{m['price']:.2f}  {m['title']}  {m['url']}")
+        else:
+            post_to_discord(webhook, new_matches)
+
+    if not dry_run:
+        save_seen(seen)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
