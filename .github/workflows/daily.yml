@@ -2,8 +2,9 @@ name: Daily Marktplaats check
 
 on:
   schedule:
-    # Times are UTC. In winter that's 09:00, 15:00 and 21:00 Amsterdam (one hour later in summer).
-    - cron: "0 8,14,20 * * *"
+    # Times are UTC: 09:07, 15:07 and 21:07 Amsterdam in winter (one hour later in summer).
+    # Deliberately not on the hour: GitHub delays or drops scheduled runs at :00 when busy.
+    - cron: "7 8,14,20 * * *"
   workflow_dispatch:        # lets you run it manually from the Actions tab
 
 permissions:
