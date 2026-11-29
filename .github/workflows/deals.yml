@@ -1,0 +1,67 @@
+name: Deal scanner
+
+# Runs right after every "Daily Marktplaats check" (so it needs no schedule of its own),
+# and can be started by hand from the Actions tab.
+on:
+  workflow_run:
+    workflows: ["Daily Marktplaats check"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only write results to the log, don't post to Discord"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deal-scanner
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Scan for deals
+        env:
+          DISCORD_DEALS_WEBHOOK_URL: ${{ secrets.DISCORD_DEALS_WEBHOOK_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: python deals.py
+
+      - name: Save state
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add deals_seen.json price_cache.json bgg_top.csv bgg_top.date
+          git diff --cached --quiet && exit 0
+          git commit -m "Update deal scanner state"
+          for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 5; done
+          exit 1
+
+      - name: Tell Discord if something broke
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_DEALS_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -z "$DISCORD_WEBHOOK_URL" ] && exit 0
+          if [ -n "$DISCORD_USER_ID" ]; then MENTION="<@$DISCORD_USER_ID>"; else MENTION="@everyone"; fi
+          curl -sS -H "Content-Type: application/json" \
+            -d "{\"username\":\"Marktplaats Watch\",\"allowed_mentions\":{\"parse\":[\"everyone\",\"users\"]},\"content\":\"$MENTION ⚠️ **Deal scanner failed.** Log: $RUN_URL\"}" \
+            "$DISCORD_WEBHOOK_URL"

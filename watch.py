@@ -191,16 +191,24 @@ def merge_games(bgg: list[dict], extra: list[dict]) -> list[dict]:
 
 # ---------------------------------------------------------------- Marktplaats
 
-def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
+def search_marktplaats(
+    query: str,
+    session: requests.Session,
+    limit: int = 50,
+    offset: int = 0,
+    verbose: bool = True,
+) -> list[dict]:
+    """Search the board game categories. An empty query lists the newest listings."""
     params = {
-        "query": query,
         "l1CategoryId": L1_CATEGORY_ID,
         "l2CategoryId": L2_CATEGORY_ID,
-        "limit": 50,
-        "offset": 0,
+        "limit": limit,
+        "offset": offset,
         "sortBy": "SORT_INDEX",
         "sortOrder": "DECREASING",
     }
+    if query:
+        params["query"] = query
     r = session.get(MP_SEARCH_URL, params=params, timeout=30)
     r.raise_for_status()
     data = r.json()
@@ -209,7 +217,8 @@ def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
         cat = lst.get("categoryId")
         if cat is not None and int(cat) not in ALLOWED_CATEGORY_IDS:
             # Marktplaats mixes in (promoted) listings from other categories; drop them.
-            print(f"    skip other category {cat}: {(lst.get('title') or '')[:60]}")
+            if verbose:
+                print(f"    skip other category {cat}: {(lst.get('title') or '')[:60]}")
             continue
         price_info = lst.get("priceInfo") or {}
         cents = price_info.get("priceCents") or 0
@@ -231,6 +240,7 @@ def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
                 "city": (lst.get("location") or {}).get("cityName") or "",
                 "date": lst.get("date") or "",
                 "category": cat,
+                "description": lst.get("description") or "",
                 "image": ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
                 or (lst.get("imageUrls") or [None])[0],
             }

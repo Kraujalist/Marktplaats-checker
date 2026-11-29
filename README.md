@@ -51,3 +51,18 @@ BGG_USERNAME=you BGG_TOKEN=xxx DRY_RUN=1 python watch.py
   so it can break if they change it. If GitHub's servers get blocked, run it on your own
   machine with cron instead.
 - First run: everything currently listed under your price gets sent once.
+
+## Deal scanner (games not on your wishlist)
+
+`deals.py` runs right after every check (`.github/workflows/deals.yml`). It reads the newest
+board/card game listings, recognises games from BGG's top 1000 (`bgg_top.csv`, refreshed
+weekly from a public daily snapshot of BGG's rankings), and alerts when a listing is at least
+40% below the usual Marktplaats asking price for that game. Cheap collections
+("partij bordspellen") are flagged too.
+
+- `skip.txt`: games it never alerts on (the ones you own). Wishlist games in `games.txt` are
+  left to the wishlist checker.
+- Settings (top N, discount, lots) are at the top of `deals.py`.
+- Optional secret `DISCORD_DEALS_WEBHOOK_URL` sends deals to a separate channel; without it they
+  go to the normal webhook.
+- Test without posting: Actions → Deal scanner → Run workflow → tick "dry run".

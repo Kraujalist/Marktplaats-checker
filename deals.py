@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""
+Deal scanner: finds cheap listings of well-rated board games that are NOT on your wishlist.
+
+Each run it:
+  1. reads the newest listings in Marktplaats' board/card game categories,
+  2. recognises the game by matching the title against BGG's top-ranked games,
+  3. compares the price with what that game usually costs on Marktplaats,
+  4. posts real bargains (and cheap game collections) to Discord.
+
+Games in games.txt (wishlist, handled by watch.py) and skip.txt (games you own) are ignored.
+
+Environment variables:
+    DISCORD_DEALS_WEBHOOK_URL  webhook for deal alerts (falls back to DISCORD_WEBHOOK_URL)
+    DISCORD_USER_ID            optional, who to ping (default @everyone)
+    DRY_RUN=1                  print instead of posting, and don't save state
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+import re
+import statistics
+import sys
+import time
+from datetime import date, timedelta
+from pathlib import Path
+
+import requests
+
+import watch  # shared Marktplaats search, matching and Discord helpers
+
+HERE = Path(__file__).parent
+BGG_TOP_FILE = HERE / "bgg_top.csv"
+BGG_TOP_DATE_FILE = HERE / "bgg_top.date"
+SKIP_FILE = HERE / "skip.txt"
+SEEN_FILE = HERE / "deals_seen.json"
+PRICE_CACHE_FILE = HERE / "price_cache.json"
+RANKS_URL = "https://raw.githubusercontent.com/beefsack/bgg-ranking-historicals/master/{day}.csv"
+
+# ------------------------------------------------------------------ settings
+TOP_N = 1000                # only games in BGG's top N
+DEAL_RATIO = 0.6            # deal = at most 60% of the usual Marktplaats price (40% off)
+MIN_COMPARABLES = 3         # need this many other ads to know the "usual" price
+FALLBACK_RANK = 300         # with too few other ads: only top-300 games...
+FALLBACK_MAX_PRICE = 10.0   # ...at €10 or less
+MIN_PRICE = 2.0             # ignore €0.01/€1 placeholder prices (free listings still count)
+SCAN_PAGES = 2              # pages of 100 newest listings per run
+MAX_PRICE_LOOKUPS = 25      # max extra searches per run to learn usual prices
+PRICE_CACHE_DAYS = 7        # reuse a learned usual price for this long
+RANKS_REFRESH_DAYS = 7      # refresh the BGG top list weekly
+SEEN_KEEP_DAYS = 45
+
+LOTS_ENABLED = True         # also alert on cheap collections ("partij bordspellen")
+LOT_WORDS = {"partij", "verzameling", "kavel", "collectie", "pakket", "lot", "bundel"}
+LOT_MAX_PRICE = 60.0
+
+# Listing-title words that mean it's not the full game (parts, or an expansion on its own).
+PARTS_WORDS = {"onderdelen", "reserve", "losse", "alleen", "only", "kaartenset"}
+EXTRA_WORDS = {
+    "uitbreiding", "uitbreidingen", "expansion", "expansions", "promo", "promos", "sleeves",
+    "playmat", "speelmat", "organizer", "upgrade", "upgrades", "insert", "stretch",
+}
+# ...unless it's clearly the base game plus extras ("Wingspan + uitbreiding", "met uitbreiding").
+BUNDLE_WORDS = {"met", "incl", "inclusief", "plus", "inc", "including"}
+
+# Single-word game names too common to trust as a match on their own.
+GENERIC_NAMES = {
+    "bus", "coup", "planet", "chess", "go", "shogi", "heat", "oath", "rebirth", "downtown",
+    "time", "space", "city", "war", "game", "spel", "dice", "cards", "kingdom", "empire",
+    "empires", "europe", "century", "sky", "road", "forest", "island", "islands",
+    "blood", "ark", "evolution", "fields", "harbour", "village",
+    "nations", "tide", "glory", "sleeping", "trails", "unity", "origins",
+    "summit", "flamme", "fog", "survive", "smallworld",
+    "skull", "port", "railways", "spirit", "android",
+}
+
+
+# ------------------------------------------------------------------ state
+
+def load_json(path: Path, default):
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def save_json(path: Path, data) -> None:
+    path.write_text(json.dumps(data, indent=0, sort_keys=True, ensure_ascii=False))
+
+
+# ------------------------------------------------------------------ BGG top list
+
+def refresh_rankings() -> None:
+    """Download a fresh BGG ranking snapshot at most once a week (keeps the old one on failure)."""
+    try:
+        last = date.fromisoformat(BGG_TOP_DATE_FILE.read_text().strip())
+        if (date.today() - last).days < RANKS_REFRESH_DAYS:
+            return
+    except (FileNotFoundError, ValueError):
+        pass
+    for back in range(0, 5):
+        day = date.today() - timedelta(days=back)
+        try:
+            r = requests.get(RANKS_URL.format(day=day.isoformat()), timeout=60)
+        except requests.RequestException:
+            continue
+        if r.status_code != 200:
+            continue
+        rows = [
+            x for x in csv.DictReader(io.StringIO(r.text))
+            if (x.get("Rank") or "0").isdigit() and 0 < int(x["Rank"]) <= 3000
+        ]
+        if len(rows) < 1000:
+            continue
+        rows.sort(key=lambda x: int(x["Rank"]))
+        with BGG_TOP_FILE.open("w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["id", "name", "year", "rank", "average", "users_rated"])
+            for x in rows:
+                w.writerow([x["ID"], x["Name"], x["Year"], x["Rank"], x["Average"], x["Users rated"]])
+        BGG_TOP_DATE_FILE.write_text(day.isoformat() + "\n")
+        print(f"Refreshed BGG rankings ({day}).")
+        return
+    print("Could not refresh BGG rankings; using the saved list.")
+
+
+def load_games() -> list[dict]:
+    games = []
+    with BGG_TOP_FILE.open(encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if int(row["rank"]) <= TOP_N:
+                games.append(
+                    {
+                        "id": row["id"],
+                        "name": row["name"],
+                        "year": row["year"],
+                        "rank": int(row["rank"]),
+                        "average": float(row["average"] or 0),
+                    }
+                )
+    return games
+
+
+def alias_names(name: str) -> list[str]:
+    """Full name first, then simpler forms sellers use: without '(Second Edition)', before ':'."""
+    out = [name]
+    no_paren = re.sub(r"\s*\([^)]*\)", "", name).strip()
+    if no_paren and no_paren != name:
+        out.append(no_paren)
+    for sep in (":", " – ", " - "):
+        if sep in no_paren:
+            out.append(no_paren.split(sep, 1)[0].strip())
+    return out
+
+
+def build_index(games: list[dict]) -> tuple[dict, dict]:
+    """alias key (sorted keywords) -> (game, alias text); word -> alias keys containing it."""
+    aliases: dict[tuple, tuple[dict, str]] = {}
+    # Full names claim their key first (in rank order), then shorter forms fill gaps.
+    for level in (0, 1, 2):
+        for g in games:
+            names = alias_names(g["name"])
+            if level >= len(names):
+                continue
+            text = names[level]
+            words = watch.key_words(text)
+            if not words:
+                continue
+            if len(words) == 1 and (len(words[0]) < 4 or words[0] in GENERIC_NAMES):
+                continue
+            key = tuple(sorted(set(words)))
+            aliases.setdefault(key, (g, text))
+    by_word: dict[str, list[tuple]] = {}
+    for key in aliases:
+        for w in key:
+            by_word.setdefault(w, []).append(key)
+    return aliases, by_word
+
+
+def identify(title: str, aliases: dict, by_word: dict) -> tuple[dict, str] | None:
+    """Most specific top game whose every keyword appears in the listing title."""
+    words = set(watch.normalize(title).split())
+    candidates = {k for w in words for k in by_word.get(w, [])}
+    hits = [k for k in candidates if set(k) <= words]
+    if not hits:
+        return None
+    best = max(hits, key=lambda k: (len(k), -aliases[k][0]["rank"]))
+    return aliases[best]
+
+
+# ------------------------------------------------------------------ helpers
+
+def load_name_list(path: Path) -> list[str]:
+    if not path.exists():
+        return []
+    names = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line:
+            names.append(re.sub(r"\s*,\s*€?\s*\d+(?:[.,]\d{1,2})?$", "", line))
+    return names
+
+
+def is_ignored(title: str, names: list[str]) -> bool:
+    return any(watch.title_matches(n, title) for n in names)
+
+
+def is_lot(title: str) -> bool:
+    words = set(watch.normalize(title).split())
+    return bool(words & LOT_WORDS)
+
+
+def not_the_game(title: str) -> bool:
+    words = set(watch.normalize(title).split())
+    if words & PARTS_WORDS:
+        return True
+    if words & EXTRA_WORDS:
+        return not ("+" in title or "&" in title or words & BUNDLE_WORDS)
+    return False
+
+
+def usual_price(game: dict, alias: str, session, cache: dict, budget: list[int]) -> tuple[float | None, int]:
+    """Median asking price of other ads for this game (cached for a week)."""
+    entry = cache.get(game["id"])
+    if entry and time.time() - entry["t"] < PRICE_CACHE_DAYS * 86400:
+        return entry["median"], entry["n"]
+    if budget[0] <= 0:
+        return None, 0
+    budget[0] -= 1
+    try:
+        ads = watch.search_marktplaats(alias, session, limit=50, verbose=False)
+    except (requests.RequestException, ValueError):
+        return None, 0
+    time.sleep(2)
+    prices = [
+        a["price"] for a in ads
+        if a["price_type"] == "FIXED"
+        and a["price"] >= MIN_PRICE
+        and watch.title_matches(alias, a["title"])
+        and not watch.is_excluded(a["title"])
+        and not not_the_game(a["title"])
+        and not is_lot(a["title"])
+    ]
+    median = statistics.median(prices) if prices else None
+    cache[game["id"]] = {"median": median, "n": len(prices), "t": int(time.time()), "name": game["name"]}
+    return median, len(prices)
+
+
+# ------------------------------------------------------------------ Discord
+
+def post_deals(webhook: str, deals: list[dict]) -> None:
+    n_games = sum(1 for d in deals if d["kind"] == "game")
+    n_lots = len(deals) - n_games
+    parts = []
+    if n_games:
+        parts.append(f"**{n_games} deal{'s' if n_games != 1 else ''}** on top-rated games")
+    if n_lots:
+        parts.append(f"**{n_lots} cheap collection{'s' if n_lots != 1 else ''}**")
+    header = f"{watch.discord_mention()} 🔥 " + " · ".join(parts)
+    watch.send_discord(webhook, {"content": header})
+
+    embeds = []
+    for d in deals:
+        price = "**Gratis**" if d["price"] == 0 else f"**€{d['price']:.2f}**"
+        lines = []
+        if d["kind"] == "game":
+            g = d["game"]
+            if d.get("median"):
+                pct = round(100 * (1 - d["price"] / d["median"]))
+                lines.append(f"{price} · usually ~€{d['median']:.0f} here ({d['n']} ads) · **−{pct}%**")
+            else:
+                lines.append(f"{price} · few other ads to compare")
+            lines.append(
+                f"[{g['name']}](https://boardgamegeek.com/boardgame/{g['id']}) ({g['year']}) · "
+                f"BGG #{g['rank']} · ★{g['average']:.1f}"
+            )
+            color = 0x2ECC71
+        else:
+            lines.append(f"{price} · 📦 collection, check what's in it")
+            color = 0x3498DB
+        extra = [x for x in [d["city"], watch.format_listing_date(d.get("date", ""))] if x]
+        if extra:
+            lines.append(" · ".join(extra))
+        embed = {"title": d["title"][:256], "url": d["url"], "description": "\n".join(lines), "color": color}
+        img = d.get("image")
+        if img:
+            embed["thumbnail"] = {"url": img if img.startswith("http") else "https:" + img}
+        embeds.append(embed)
+    for i in range(0, len(embeds), 10):
+        watch.send_discord(webhook, {"embeds": embeds[i : i + 10]})
+
+
+# ------------------------------------------------------------------ main
+
+def main() -> int:
+    dry_run = os.environ.get("DRY_RUN") == "1"
+    webhook = os.environ.get("DISCORD_DEALS_WEBHOOK_URL") or os.environ.get("DISCORD_WEBHOOK_URL")
+    if not webhook and not dry_run:
+        print("Set DISCORD_DEALS_WEBHOOK_URL or DISCORD_WEBHOOK_URL (or DRY_RUN=1).", file=sys.stderr)
+        return 2
+
+    refresh_rankings()
+    games = load_games()
+    aliases, by_word = build_index(games)
+    ignore = load_name_list(watch.GAMES_FILE) + load_name_list(SKIP_FILE)
+    print(f"Top {TOP_N} games loaded ({len(aliases)} name forms); ignoring {len(ignore)} wishlist/owned games.")
+
+    seen: dict = load_json(SEEN_FILE, {})
+    cache: dict = load_json(PRICE_CACHE_FILE, {})
+    session = requests.Session()
+    session.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
+
+    listings, failed = [], 0
+    for page in range(SCAN_PAGES):
+        try:
+            listings += watch.search_marktplaats("", session, limit=100, offset=page * 100, verbose=False)
+        except (requests.RequestException, ValueError) as e:
+            print(f"  ! page {page}: {e}")
+            failed += 1
+        time.sleep(2)
+    if failed == SCAN_PAGES:
+        print("Could not read any Marktplaats listings.", file=sys.stderr)
+        return 1
+    print(f"Scanned {len(listings)} newest listings.")
+
+    budget = [MAX_PRICE_LOOKUPS]
+    deals, n_matched = [], 0
+    now = int(time.time())
+    for lst in {l["id"]: l for l in listings}.values():
+        title, price = lst["title"], lst["price"]
+        prev = seen.get(lst["id"])
+        if prev and price >= prev[0]:
+            continue  # already judged at this price (re-judged if the price drops)
+        if watch.is_excluded(title) or lst["price_type"] not in {"FIXED", "FREE"}:
+            continue
+        if price < MIN_PRICE and lst["price_type"] != "FREE":
+            continue
+
+        found = identify(title, aliases, by_word)
+        if found and not not_the_game(title) and not is_ignored(title, ignore):
+            game, alias = found
+            n_matched += 1
+            median, n = usual_price(game, alias, session, cache, budget)
+            if lst["price_type"] == "FREE":
+                ok = True
+            elif median and n >= MIN_COMPARABLES:
+                ok = price <= DEAL_RATIO * median
+            else:
+                ok = game["rank"] <= FALLBACK_RANK and price <= FALLBACK_MAX_PRICE
+            usual = f"~€{median:.0f} ({n} ads)" if median else "unknown"
+            print(f"  {'DEAL' if ok else '    '} €{price:.2f} vs {usual} | #{game['rank']} {game['name']} | {title[:60]}")
+            if ok:
+                deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n})
+            seen[lst["id"]] = [price, now]
+        elif LOTS_ENABLED and is_lot(title) and price <= LOT_MAX_PRICE:
+            print(f"  LOT  €{price:.2f} | {title[:70]}")
+            deals.append({**lst, "kind": "lot"})
+            seen[lst["id"]] = [price, now]
+
+    print(f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
+          f"{MAX_PRICE_LOOKUPS - budget[0]} price lookups.")
+
+    if deals and not dry_run:
+        post_deals(webhook, deals)
+    if not dry_run:
+        cutoff = now - SEEN_KEEP_DAYS * 86400
+        save_json(SEEN_FILE, {k: v for k, v in seen.items() if v[1] >= cutoff})
+        save_json(PRICE_CACHE_FILE, cache)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

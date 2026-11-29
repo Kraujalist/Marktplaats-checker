@@ -1,0 +1,41 @@
+# Games the deal scanner never alerts on (you own them).
+# Imported from your BGG collection export, 2026-11-29. One per line.
+7 Wonders (Second Edition)
+7 Wonders Duel
+Air, Land, & Sea
+Arcs
+Arkham Horror: The Card Game
+Carcassonne
+Cockroach Poker
+Command of Nature
+Concordia
+Cosmic Encounter
+Coup
+The Crew: Mission Deep Sea
+Cubitos
+Diplomacy
+Furnace
+Great Western Trail
+Hansa Teutonica
+Inis
+Inis: Seasons of Inis
+Jaipur
+Kemet
+Kemet: Blood and Sand
+Love Letter
+Machi Koro
+Monikers
+Next Station: London
+Pandemic
+Quacks
+Ra
+Res Arcana
+SCOUT
+Scythe
+Sky Team
+Splendor
+Summoner Wars: Alliances Master Set
+Summoner Wars: Master Set
+Tiny Epic Dungeons
+Unmatched: Battle of Legends, Volume Three
+Wingspan
