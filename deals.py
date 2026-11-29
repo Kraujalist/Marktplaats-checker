@@ -69,6 +69,16 @@ EXTRA_WORDS = {
 # ...unless it's clearly the base game plus extras ("Wingspan + uitbreiding", "met uitbreiding").
 BUNDLE_WORDS = {"met", "incl", "inclusief", "plus", "inc", "including"}
 
+# Skip "deals" whose title or description says the game is incomplete or damaged
+# (unless negated nearby, e.g. "er ontbreekt niets").
+INCOMPLETE_WORDS = {
+    "incompleet", "incomplete", "onvolledig", "ontbreekt", "ontbreken", "ontbrekende",
+    "mist", "missen", "missende", "beschadigd", "beschadiging", "kapot", "defect", "waterschade",
+}
+NEGATIONS = {"niets", "niks", "geen", "nothing", "not"}
+DAMAGE_WORDS = {"beschadigd", "beschadiging", "kapot", "defect", "waterschade"}
+BOX_WORDS = {"doos", "box", "verpakking", "deksel"}  # a damaged box is fine
+
 # Single-word game names too common to trust as a match on their own.
 GENERIC_NAMES = {
     "bus", "coup", "planet", "chess", "go", "shogi", "heat", "oath", "rebirth", "downtown",
@@ -227,6 +237,28 @@ def not_the_game(title: str) -> bool:
     return False
 
 
+def is_incomplete(text: str) -> bool:
+    words = watch.normalize(text).split()
+    for i, w in enumerate(words):
+        if w not in INCOMPLETE_WORDS:
+            continue
+        near = set(words[max(0, i - 3) : i + 4])
+        if near & NEGATIONS or (w in DAMAGE_WORDS and near & BOX_WORDS):
+            continue
+        return True
+    return False
+
+
+def games_in(text: str, aliases: dict, by_word: dict) -> list[dict]:
+    """All top games named in a text (most specific name wins), best-ranked first."""
+    words = set(watch.normalize(text).split())
+    candidates = {k for w in words for k in by_word.get(w, [])}
+    hits = [k for k in candidates if set(k) <= words]
+    hits = [k for k in hits if not any(set(k) < set(o) for o in hits)]
+    found = {aliases[k][0]["id"]: aliases[k][0] for k in hits}
+    return sorted(found.values(), key=lambda g: g["rank"])
+
+
 def usual_price(game: dict, alias: str, session, cache: dict, budget: list[int]) -> tuple[float | None, int]:
     """Median asking price of other ads for this game (cached for a week)."""
     entry = cache.get(game["id"])
@@ -284,7 +316,13 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
             )
             color = 0x2ECC71
         else:
-            lines.append(f"{price} · 📦 collection, check what's in it")
+            contents = d.get("contents") or []
+            if contents:
+                shown = ", ".join(f"{g['name']} (#{g['rank']})" for g in contents[:6])
+                more = f" +{len(contents) - 6} more" if len(contents) > 6 else ""
+                lines.append(f"{price} · 📦 collection with {shown}{more}")
+            else:
+                lines.append(f"{price} · 📦 collection, check what's in it")
             color = 0x3498DB
         extra = [x for x in [d["city"], watch.format_listing_date(d.get("date", ""))] if x]
         if extra:
@@ -346,8 +384,13 @@ def main() -> int:
         if price < MIN_PRICE and lst["price_type"] != "FREE":
             continue
 
+        full_text = f"{title} {lst.get('description', '')}"
         found = identify(title, aliases, by_word)
         if found and not not_the_game(title) and not is_ignored(title, ignore):
+            if is_incomplete(full_text):
+                print(f"       incomplete/damaged, skipped | {title[:60]}")
+                seen[lst["id"]] = [price, now]
+                continue
             game, alias = found
             n_matched += 1
             median, n = usual_price(game, alias, session, cache, budget)
@@ -363,8 +406,10 @@ def main() -> int:
                 deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n})
             seen[lst["id"]] = [price, now]
         elif LOTS_ENABLED and is_lot(title) and price <= LOT_MAX_PRICE:
-            print(f"  LOT  €{price:.2f} | {title[:70]}")
-            deals.append({**lst, "kind": "lot"})
+            contents = games_in(full_text, aliases, by_word)
+            names = ", ".join(g["name"] for g in contents[:6]) or "?"
+            print(f"  LOT  €{price:.2f} | {title[:60]} | desc {len(lst.get('description', ''))} chars | {names}")
+            deals.append({**lst, "kind": "lot", "contents": contents})
             seen[lst["id"]] = [price, now]
 
     print(f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
