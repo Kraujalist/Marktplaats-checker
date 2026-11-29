@@ -12,6 +12,10 @@ on:
         description: "Only write results to the log, don't post to Discord"
         type: boolean
         default: false
+      deep_scan:
+        description: "One-off deep scan of older listings (slower, more alerts)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -40,6 +44,8 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          SCAN_PAGES: ${{ inputs.deep_scan && '15' || '' }}
+          MAX_LOOKUPS: ${{ inputs.deep_scan && '250' || '' }}
         run: python deals.py
 
       - name: Save state

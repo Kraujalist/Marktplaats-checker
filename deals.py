@@ -368,21 +368,34 @@ def main() -> int:
     session = requests.Session()
     session.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
 
-    listings, failed = [], 0
-    for q in SCAN_QUERIES:
-        try:
-            listings += watch.search_marktplaats(q, session, limit=100, verbose=False)
-        except (requests.RequestException, ValueError) as e:
-            print(f"  ! '{q}': {e}")
-            failed += 1
-        time.sleep(2)
-    if failed == len(SCAN_QUERIES):
+    # A deep scan (one-off, from the Actions tab) reads more pages and allows more price lookups.
+    pages = int(os.environ.get("SCAN_PAGES") or 1)
+    max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
+    queries = SCAN_QUERIES if pages == 1 else SCAN_QUERIES[:2]
+
+    listings, failed, attempts = [], 0, 0
+    for q in queries:
+        for page in range(pages):
+            attempts += 1
+            try:
+                batch = watch.search_marktplaats(q, session, limit=100, offset=page * 100, verbose=False)
+            except (requests.RequestException, ValueError) as e:
+                print(f"  ! '{q}' page {page}: {e}")
+                failed += 1
+                break
+            listings += batch
+            if pages > 1:
+                print(f"  '{q}' page {page}: {len(batch)} listings, oldest: {batch[-1]['date'] if batch else '-'}")
+            time.sleep(2)
+            if len(batch) < 50:
+                break
+    if failed == attempts:
         print("Could not read any Marktplaats listings.", file=sys.stderr)
         return 1
     listings = list({l["id"]: l for l in listings}.values())
     print(f"Scanned {len(listings)} newest listings.")
 
-    budget = [MAX_PRICE_LOOKUPS]
+    budget = [max_lookups]
     deals, n_matched, n_new = [], 0, 0
     now = int(time.time())
     for lst in listings:
@@ -429,7 +442,7 @@ def main() -> int:
 
     print(f"{n_new} new since last run (the rest were already judged). "
           f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
-          f"{MAX_PRICE_LOOKUPS - budget[0]} price lookups.")
+          f"{max_lookups - budget[0]} price lookups.")
 
     if deals and not dry_run:
         post_deals(webhook, deals)
