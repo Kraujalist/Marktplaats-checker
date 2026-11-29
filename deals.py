@@ -75,6 +75,29 @@ SPINOFF_WORDS = {
     "amsterdam", "newyork", "york", "london", "berlin", "paris", "francisco",  # Ticket to Ride cities
 }
 
+# Words allowed in a title besides the game's name. Any other word (an expansion name like
+# "Waterwereld", an accessory like "speelstukken", a spin-off like "Duo") means it's probably
+# a different product, so it's skipped. Words after "+"/"met" (bundled extras) are ignored.
+FILLER_WORDS = set("""
+bordspel bordspellen spel spellen spelletje game games board boardgame boardgames kaartspel kaartspellen
+gezelschapsspel gezelschapsspellen familiespel strategisch strategie strategy cooperatief cooperative cooperatieve
+partyspel edition editie versie version uitgave druk basisspel basis base core big box doos deluxe
+nieuw nieuwe new sealed seal gesealed folie ongeopend ongespeeld compleet complete volledig zgan zga
+goed goede prima staat perfecte perfect uitstekende uitstekend nette netjes mooie mooi zo als licht
+gebruikt gespeeld nauwelijks weinig keer paar enkele 1x 2x nooit
+nl nld nederlands nederlandse nederlandstalig dutch engels engelse engelstalig english en eng duits
+duitse deutsch german frans franse french multilingual taalonafhankelijk
+de het een van voor met en the of and for with a to in op uit by
+speler spelers players player personen jaar years vanaf leeftijd
+sinterklaas sint kerst kerstmis cadeau gift tip cadeautip ophalen verzenden afhalen mogelijk nog ook
+white goblin 999 asmodee zman iello pegasus kosmos cmon stonemaier days wonder repos ravensburger
+jumbo hasbro identity queen ystari qgw lookout feuerland capstone fantasy flight ffg rio grande
+czech cge devir geronimo intrafin plan b next move hans im gluck haba
+retail kickstarter ks all collector collectors originele original origineel
+ned houten hout wooden kolonisten nieuwstaat gloednieuw gratis adv
+1st 2nd 3rd 4th 5th first second third fourth fifth eerste tweede derde vierde vijfde
+""".split())
+
 # Skip "deals" whose title or description says the game is incomplete or damaged
 # (unless negated nearby, e.g. "er ontbreekt niets").
 INCOMPLETE_WORDS = {
@@ -247,9 +270,20 @@ def not_the_game(title: str) -> bool:
     words = set(watch.normalize(title).split())
     if words & PARTS_WORDS:
         return True
-    if words & EXTRA_WORDS or any(w.startswith(("uitbreiding", "expansion")) for w in words):
+    if words & EXTRA_WORDS or any(w.startswith(("uitbreiding", "expansion", "promo")) for w in words):
         return not ("+" in title or words & BUNDLE_WORDS)
     return False
+
+
+def extra_words(title: str, alias: str) -> set[str]:
+    """Title words that are neither the game's name nor filler (bundled extras ignored)."""
+    words = watch.normalize(title.split("+", 1)[0]).split()
+    for i, w in enumerate(words):
+        if w in BUNDLE_WORDS:
+            words = words[:i]
+            break
+    name = set(watch.normalize(alias).split())
+    return {w for w in words if w not in name and w not in FILLER_WORDS and not w.isdigit() and len(w) > 2}
 
 
 def is_spinoff(title: str, alias: str) -> bool:
@@ -444,6 +478,9 @@ def main() -> int:
         found = identify(title, aliases, by_word)
         if found and is_spinoff(title, found[1]):
             print(f"       spin-off, skipped | {title[:60]}")
+            found = None
+        if found and extra_words(title, found[1]):
+            print(f"       other product? {sorted(extra_words(title, found[1]))} | {title[:60]}")
             found = None
         if found and not not_the_game(title) and found[0]["id"] not in ignore_ids:
             if is_incomplete(full_text):
