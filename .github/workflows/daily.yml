@@ -30,6 +30,7 @@ jobs:
           BGG_USERNAME: ${{ secrets.BGG_USERNAME }}
           BGG_TOKEN: ${{ secrets.BGG_TOKEN }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}   # optional; without it pings @everyone
         run: python watch.py
 
       - name: Save seen listings
@@ -46,9 +47,11 @@ jobs:
         if: failure()
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -z "$DISCORD_WEBHOOK_URL" ] && exit 0
+          if [ -n "$DISCORD_USER_ID" ]; then MENTION="<@$DISCORD_USER_ID>"; else MENTION="@everyone"; fi
           curl -sS -H "Content-Type: application/json" \
-            -d "{\"username\":\"Marktplaats Watch\",\"content\":\"⚠️ **Marktplaats check failed.** Log: $RUN_URL\"}" \
+            -d "{\"username\":\"Marktplaats Watch\",\"allowed_mentions\":{\"parse\":[\"everyone\",\"users\"]},\"content\":\"$MENTION ⚠️ **Marktplaats check failed.** Log: $RUN_URL\"}" \
             "$DISCORD_WEBHOOK_URL"

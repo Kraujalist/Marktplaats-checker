@@ -47,6 +47,10 @@ GAMES_FILE = Path(__file__).with_name("games.txt")
 # Marktplaats category: Hobby en Vrije tijd (1099) > Gezelschapsspellen | Bordspellen (1233).
 L1_CATEGORY_ID = 1099
 L2_CATEGORY_ID = 1233
+# The search parameter above is not a strict filter: Marktplaats mixes in listings from other
+# categories. Each listing's own categoryId uses finer-grained numbers, so keep only these:
+# 2743 = board/card games, 2744 = board/dice games (seen in real results, Nov 2026).
+ALLOWED_CATEGORY_IDS = {1233, 2743, 2744}
 
 # Listings whose title contains any of these (anywhere, case-insensitive) are skipped.
 # Substring match, so "puzzel" also catches "legpuzzel" and "puzzels".
@@ -203,7 +207,7 @@ def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
     results = []
     for lst in data.get("listings", []):
         cat = lst.get("categoryId")
-        if cat is not None and str(cat) != str(L2_CATEGORY_ID):
+        if cat is not None and int(cat) not in ALLOWED_CATEGORY_IDS:
             # Marktplaats mixes in (promoted) listings from other categories; drop them.
             print(f"    skip other category {cat}: {(lst.get('title') or '')[:60]}")
             continue
@@ -247,8 +251,18 @@ def format_listing_date(raw: str) -> str:
         return raw
 
 
+def discord_mention() -> str:
+    """Ping a specific user if DISCORD_USER_ID is set, otherwise @everyone."""
+    uid = (os.environ.get("DISCORD_USER_ID") or "").strip()
+    return f"<@{uid}>" if uid else "@everyone"
+
+
 def send_discord(webhook: str, payload: dict) -> None:
-    payload = {"username": "Marktplaats Watch", **payload}
+    payload = {
+        "username": "Marktplaats Watch",
+        "allowed_mentions": {"parse": ["everyone", "users"]},
+        **payload,
+    }
     r = requests.post(webhook, json=payload, timeout=30)
     if r.status_code == 429:
         time.sleep(float(r.json().get("retry_after", 2)))
@@ -271,7 +285,9 @@ def build_summary(n_matches: int, n_games_hit: int, n_checked: int, n_failed: in
 
 
 def post_to_discord(webhook: str, matches: list[dict], summary: str) -> None:
-    send_discord(webhook, {"content": summary})
+    # Only ping when there's something to look at; the daily "no new deals" stays silent.
+    content = f"{discord_mention()} {summary}" if matches else summary
+    send_discord(webhook, {"content": content})
 
     run_time = datetime.now(timezone.utc).isoformat()
     embeds = []
