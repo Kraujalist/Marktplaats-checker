@@ -294,6 +294,37 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
         watch.send_discord(webhook, {"embeds": embeds[i : i + 10]})
 
 
+
+def diagnose(session) -> None:
+    """Dry-run only: show what different browse requests return (temporary)."""
+    from collections import Counter
+    variants = {
+        "l1+l2": {"l1CategoryId": 1099, "l2CategoryId": 1233},
+        "l2 only": {"l2CategoryId": 1233},
+        "l1+l2+attr": {"l1CategoryId": 1099, "l2CategoryId": 1233, "attributesByKey[]": "offeredSince:Altijd"},
+        "l1+2744": {"l1CategoryId": 1099, "l2CategoryId": 2744},
+        "l1+2743": {"l1CategoryId": 1099, "l2CategoryId": 2743},
+        "query bordspel": {"l1CategoryId": 1099, "l2CategoryId": 1233, "query": "bordspel"},
+        "query spel": {"l1CategoryId": 1099, "l2CategoryId": 1233, "query": "spel"},
+    }
+    for name, extra in variants.items():
+        params = {"limit": 100, "offset": 0, "sortBy": "SORT_INDEX", "sortOrder": "DECREASING", **extra}
+        try:
+            r = session.get(watch.MP_SEARCH_URL, params=params, timeout=30)
+            data = r.json()
+        except Exception as e:  # noqa: BLE001
+            print(f"  [diag] {name}: error {e}")
+            continue
+        ls = data.get("listings", [])
+        cats = Counter(str(l.get("categoryId")) for l in ls)
+        dates = [l.get("date") for l in ls[:3]]
+        print(f"  [diag] {name}: HTTP {r.status_code}, {len(ls)} listings, total={data.get('totalResultCount')}, "
+              f"cats={dict(cats.most_common(6))}, first dates={dates}")
+        for l in ls[:4]:
+            print(f"         - [{l.get('categoryId')}] {(l.get('title') or '')[:60]}")
+        time.sleep(2)
+
+
 # ------------------------------------------------------------------ main
 
 def main() -> int:
@@ -313,6 +344,9 @@ def main() -> int:
     cache: dict = load_json(PRICE_CACHE_FILE, {})
     session = requests.Session()
     session.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
+
+    if dry_run:
+        diagnose(session)
 
     listings, failed = [], 0
     for page in range(SCAN_PAGES):
