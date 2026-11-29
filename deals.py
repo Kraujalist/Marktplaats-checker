@@ -69,6 +69,11 @@ EXTRA_WORDS = {
 # ...unless it's clearly the base game plus extras ("Wingspan + uitbreiding", "met uitbreiding").
 BUNDLE_WORDS = {"met", "incl", "inclusief", "plus", "inc", "including"}
 
+# Spin-offs that share the big game's name ("Catan Het Dobbelspel", "Carcassonne Junior").
+SPINOFF_WORDS = {
+    "dobbelspel", "dice", "junior", "kids", "reisspel", "reiseditie", "travel", "pocket", "mini",
+}
+
 # Skip "deals" whose title or description says the game is incomplete or damaged
 # (unless negated nearby, e.g. "er ontbreekt niets").
 INCOMPLETE_WORDS = {
@@ -237,6 +242,12 @@ def not_the_game(title: str) -> bool:
     return False
 
 
+def is_spinoff(title: str, alias: str) -> bool:
+    """Title has a spin-off word that isn't part of the matched game's own name."""
+    extra = set(watch.normalize(title).split()) & SPINOFF_WORDS
+    return bool(extra - set(watch.normalize(alias).split()))
+
+
 def is_incomplete(text: str) -> bool:
     words = watch.normalize(text).split()
     for i, w in enumerate(words):
@@ -372,7 +383,7 @@ def main() -> int:
     print(f"Scanned {len(listings)} newest listings.")
 
     budget = [MAX_PRICE_LOOKUPS]
-    deals, n_matched = [], 0
+    deals, n_matched, n_new = [], 0, 0
     now = int(time.time())
     for lst in listings:
         title, price = lst["title"], lst["price"]
@@ -385,7 +396,11 @@ def main() -> int:
             continue
 
         full_text = f"{title} {lst.get('description', '')}"
+        n_new += 1
         found = identify(title, aliases, by_word)
+        if found and is_spinoff(title, found[1]):
+            print(f"       spin-off, skipped | {title[:60]}")
+            found = None
         if found and not not_the_game(title) and not is_ignored(title, ignore):
             if is_incomplete(full_text):
                 print(f"       incomplete/damaged, skipped | {title[:60]}")
@@ -412,7 +427,8 @@ def main() -> int:
             deals.append({**lst, "kind": "lot", "contents": contents})
             seen[lst["id"]] = [price, now]
 
-    print(f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
+    print(f"{n_new} new since last run (the rest were already judged). "
+          f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
           f"{MAX_PRICE_LOOKUPS - budget[0]} price lookups.")
 
     if deals and not dry_run:
