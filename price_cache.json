@@ -1,4 +1,10 @@
 {
+"102680": {
+"median": 45.0,
+"n": 1,
+"name": "Trajan",
+"t": 1795984080
+},
 "108745": {
 "median": 10.0,
 "n": 3,
@@ -10,6 +16,30 @@
 "n": 11,
 "name": "Zombicide",
 "t": 1795966843
+},
+"120677": {
+"median": 45.475,
+"n": 8,
+"name": "Terra Mystica",
+"t": 1795984079
+},
+"121921": {
+"median": 30.0,
+"n": 9,
+"name": "Robinson Crusoe: Adventures on the Cursed Island",
+"t": 1795984080
+},
+"12333": {
+"median": 60.0,
+"n": 1,
+"name": "Twilight Struggle",
+"t": 1795984079
+},
+"125153": {
+"median": 120.0,
+"n": 1,
+"name": "The Gallerist",
+"t": 1795984079
 },
 "127398": {
 "median": 18.75,
@@ -23,11 +53,65 @@
 "name": "Catan",
 "t": 1795966831
 },
+"144733": {
+"median": 45.0,
+"n": 1,
+"name": "Russian Railroads",
+"t": 1795984080
+},
+"146021": {
+"median": 65.0,
+"n": 2,
+"name": "Eldritch Horror",
+"t": 1795984079
+},
 "14996": {
 "median": 24.99,
 "n": 13,
 "name": "Ticket to Ride: Europe",
 "t": 1795966833
+},
+"157354": {
+"median": 110.0,
+"n": 1,
+"name": "Five Tribes: The Djinns of Naqala",
+"t": 1795984079
+},
+"161533": {
+"median": 80.0,
+"n": 2,
+"name": "Lisboa",
+"t": 1795984079
+},
+"162886": {
+"median": 49.995000000000005,
+"n": 4,
+"name": "Spirit Island",
+"t": 1795984079
+},
+"163412": {
+"median": 12.0,
+"n": 5,
+"name": "Patchwork",
+"t": 1795984080
+},
+"164928": {
+"median": 32.5,
+"n": 2,
+"name": "Orléans",
+"t": 1795984079
+},
+"167355": {
+"median": 207.0,
+"n": 4,
+"name": "Nemesis",
+"t": 1795984079
+},
+"170042": {
+"median": null,
+"n": 0,
+"name": "Raiders of the North Sea",
+"t": 1795984080
 },
 "172081": {
 "median": 25.0,
@@ -35,11 +119,191 @@
 "name": "Burgle Bros.",
 "t": 1795983674
 },
+"174430": {
+"median": 44.5,
+"n": 6,
+"name": "Gloomhaven",
+"t": 1795984079
+},
+"178900": {
+"median": 11.25,
+"n": 14,
+"name": "Codenames",
+"t": 1795984080
+},
 "181304": {
 "median": 20.0,
 "n": 7,
 "name": "Mysterium",
 "t": 1795983672
+},
+"182028": {
+"median": 35.0,
+"n": 2,
+"name": "Through the Ages: A New Story of Civilization",
+"t": 1795984079
+},
+"183394": {
+"median": 250.0,
+"n": 1,
+"name": "Viticulture Essential Edition",
+"t": 1795984079
+},
+"184267": {
+"median": 60.0,
+"n": 1,
+"name": "On Mars",
+"t": 1795984079
+},
+"18602": {
+"median": 17.5,
+"n": 5,
+"name": "Caylus",
+"t": 1795984080
+},
+"187645": {
+"median": 10.0,
+"n": 1,
+"name": "Star Wars: Rebellion",
+"t": 1795984079
+},
+"191189": {
+"median": 104.5,
+"n": 2,
+"name": "Aeon's End",
+"t": 1795984080
+},
+"192135": {
+"median": 225.0,
+"n": 1,
+"name": "Too Many Bones",
+"t": 1795984079
+},
+"196340": {
+"median": 50.0,
+"n": 2,
+"name": "Yokohama",
+"t": 1795984080
+},
+"199792": {
+"median": 85.42,
+"n": 18,
+"name": "Everdell",
+"t": 1795984079
+},
+"201808": {
+"median": 64.99,
+"n": 1,
+"name": "Clank!: A Deck-Building Adventure",
+"t": 1795984079
+},
+"203993": {
+"median": 65.0,
+"n": 1,
+"name": "Lorenzo il Magnifico",
+"t": 1795984080
+},
+"205059": {
+"median": 65.0,
+"n": 1,
+"name": "Mansions of Madness: Second Edition",
+"t": 1795984079
+},
+"218417": {
+"median": 40.0,
+"n": 1,
+"name": "Aeon's End: War Eternal",
+"t": 1795984079
+},
+"225694": {
+"median": 20.0,
+"n": 1,
+"name": "Decrypto",
+"t": 1795984080
+},
+"229853": {
+"median": 45.0,
+"n": 1,
+"name": "Teotihuacan: City of Gods",
+"t": 1795984080
+},
+"230802": {
+"median": 20.0,
+"n": 13,
+"name": "Azul",
+"t": 1795984080
+},
+"233078": {
+"median": 105.0,
+"n": 1,
+"name": "Twilight Imperium: Fourth Edition",
+"t": 1795984079
+},
+"233371": {
+"median": 39.95,
+"n": 1,
+"name": "Clank! In! Space!: A Deck-Building Adventure",
+"t": 1795984080
+},
+"236457": {
+"median": 82.5,
+"n": 2,
+"name": "Architects of the West Kingdom",
+"t": 1795984080
+},
+"237182": {
+"median": 25.0,
+"n": 1,
+"name": "Root",
+"t": 1795984079
+},
+"246900": {
+"median": 249.99,
+"n": 1,
+"name": "Eclipse: Second Dawn for the Galaxy",
+"t": 1795984079
+},
+"247763": {
+"median": 40.0,
+"n": 1,
+"name": "Underwater Cities",
+"t": 1795984079
+},
+"251247": {
+"median": 25.0,
+"n": 1,
+"name": "Barrage",
+"t": 1795984079
+},
+"254640": {
+"median": 34.99,
+"n": 1,
+"name": "Just One",
+"t": 1795984080
+},
+"255984": {
+"median": 80.0,
+"n": 5,
+"name": "Sleeping Gods",
+"t": 1795984079
+},
+"264220": {
+"median": 80.0,
+"n": 1,
+"name": "Tainted Grail: The Fall of Avalon",
+"t": 1795984080
+},
+"2651": {
+"median": 47.5,
+"n": 2,
+"name": "Power Grid",
+"t": 1795984079
+},
+"271055": {
+"median": 70.0,
+"n": 3,
+"name": "Dwellings of Eldervale",
+"t": 1795984080
 },
 "276025": {
 "median": 36.25,
@@ -47,11 +311,35 @@
 "name": "Maracaibo",
 "t": 1795966838
 },
+"277659": {
+"median": 32.0,
+"n": 2,
+"name": "Final Girl Core Box",
+"t": 1795984079
+},
 "283948": {
 "median": 45.0,
 "n": 3,
 "name": "Marco Polo II: In the Service of the Khan",
 "t": 1795983687
+},
+"285774": {
+"median": 47.495000000000005,
+"n": 2,
+"name": "Marvel Champions: The Card Game",
+"t": 1795984079
+},
+"28720": {
+"median": 40.0,
+"n": 1,
+"name": "Brass: Lancashire",
+"t": 1795984079
+},
+"291457": {
+"median": 60.0,
+"n": 1,
+"name": "Gloomhaven: Jaws of the Lion",
+"t": 1795984079
 },
 "2955": {
 "median": 30.0,
@@ -59,11 +347,41 @@
 "name": "Mexica",
 "t": 1795983651
 },
+"295770": {
+"median": 48.0,
+"n": 3,
+"name": "Frosthaven",
+"t": 1795984079
+},
+"295947": {
+"median": 35.0,
+"n": 7,
+"name": "Cascadia",
+"t": 1795984079
+},
+"3076": {
+"median": 12.0,
+"n": 5,
+"name": "Puerto Rico",
+"t": 1795984079
+},
+"310100": {
+"median": 624.5,
+"n": 2,
+"name": "Nemesis: Lockdown",
+"t": 1795984079
+},
 "31260": {
 "median": 29.99,
 "n": 7,
 "name": "Agricola",
 "t": 1795983657
+},
+"316554": {
+"median": 117.5,
+"n": 2,
+"name": "Dune: Imperium",
+"t": 1795984079
 },
 "318243": {
 "median": 15.0,
@@ -71,17 +389,35 @@
 "name": "Hitster",
 "t": 1795966835
 },
+"325494": {
+"median": 150.0,
+"n": 1,
+"name": "ISS Vanguard",
+"t": 1795984080
+},
 "334065": {
 "median": 35.0,
 "n": 2,
 "name": "Verdant",
 "t": 1795983664
 },
+"337627": {
+"median": 100.0,
+"n": 1,
+"name": "Voidfall",
+"t": 1795984079
+},
 "338960": {
 "median": 90.0,
 "n": 1,
 "name": "Slay the Spire: The Board Game",
 "t": 1795983667
+},
+"342942": {
+"median": 55.0,
+"n": 10,
+"name": "Ark Nova",
+"t": 1795984079
 },
 "350184": {
 "median": 8.5,
@@ -95,6 +431,12 @@
 "name": "The Elder Scrolls: Betrayal of the Second Era",
 "t": 1795966840
 },
+"35677": {
+"median": 38.75,
+"n": 4,
+"name": "Le Havre",
+"t": 1795984079
+},
 "357563": {
 "median": 18.745,
 "n": 2,
@@ -106,6 +448,48 @@
 "n": 2,
 "name": "Sleeping Gods: Distant Skies",
 "t": 1795983649
+},
+"358661": {
+"median": 40.0,
+"n": 1,
+"name": "Andromeda's Edge",
+"t": 1795984080
+},
+"36218": {
+"median": 22.5,
+"n": 6,
+"name": "Dominion",
+"t": 1795984080
+},
+"364073": {
+"median": 17.0,
+"n": 1,
+"name": "Splendor Duel",
+"t": 1795984080
+},
+"367966": {
+"median": 60.0,
+"n": 3,
+"name": "Endeavor: Deep Sea",
+"t": 1795984079
+},
+"391163": {
+"median": 25.0,
+"n": 5,
+"name": "Forest Shuffle",
+"t": 1795984080
+},
+"410201": {
+"median": 38.75,
+"n": 4,
+"name": "Wyrmspan",
+"t": 1795984080
+},
+"413246": {
+"median": 35.0,
+"n": 2,
+"name": "Bomb Busters",
+"t": 1795984079
 },
 "420087": {
 "median": 10.0,
@@ -119,16 +503,52 @@
 "name": "The Lord of the Rings: Duel for Middle-earth",
 "t": 1795983654
 },
+"429293": {
+"median": 8.995000000000001,
+"n": 4,
+"name": "The Lord of the Rings: The Fellowship of the Ring – Trick-Taking Game",
+"t": 1795984080
+},
 "50": {
 "median": 7.5,
 "n": 9,
 "name": "Lost Cities",
 "t": 1795983684
 },
+"521": {
+"median": 45.0,
+"n": 2,
+"name": "Crokinole",
+"t": 1795984079
+},
+"55690": {
+"median": 1800.0,
+"n": 1,
+"name": "Kingdom Death: Monster",
+"t": 1795984079
+},
+"68448": {
+"median": 17.0,
+"n": 6,
+"name": "7 Wonders",
+"t": 1795984080
+},
+"73439": {
+"median": 25.0,
+"n": 1,
+"name": "Troyes",
+"t": 1795984080
+},
 "9209": {
 "median": 25.0,
 "n": 11,
 "name": "Ticket to Ride",
 "t": 1795966845
+},
+"96848": {
+"median": 50.0,
+"n": 1,
+"name": "Mage Knight Board Game",
+"t": 1795984079
 }
 }
