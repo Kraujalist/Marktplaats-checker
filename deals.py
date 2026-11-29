@@ -147,15 +147,16 @@ def load_games() -> list[dict]:
     return games
 
 
-def alias_names(name: str) -> list[str]:
-    """Full name first, then simpler forms sellers use: without '(Second Edition)', before ':'."""
-    out = [name]
+def alias_names(name: str) -> list[tuple[str, bool]]:
+    """(text, is_shortened) forms of a name: the full name, without '(Second Edition)',
+    and the part before ':' or a dash, which is how sellers often write it."""
+    out = [(name, False)]
     no_paren = re.sub(r"\s*\([^)]*\)", "", name).strip()
     if no_paren and no_paren != name:
-        out.append(no_paren)
+        out.append((no_paren, False))
     for sep in (":", " – ", " - "):
         if sep in no_paren:
-            out.append(no_paren.split(sep, 1)[0].strip())
+            out.append((no_paren.split(sep, 1)[0].strip(), True))
     return out
 
 
@@ -163,19 +164,20 @@ def build_index(games: list[dict]) -> tuple[dict, dict]:
     """alias key (sorted keywords) -> (game, alias text); word -> alias keys containing it."""
     aliases: dict[tuple, tuple[dict, str]] = {}
     # Full names claim their key first (in rank order), then shorter forms fill gaps.
-    for level in (0, 1, 2):
+    for level in range(4):
         for g in games:
             names = alias_names(g["name"])
             if level >= len(names):
                 continue
-            text = names[level]
-            words = watch.key_words(text)
+            text, shortened = names[level]
+            words = sorted(set(watch.key_words(text)))
             if not words:
                 continue
             if len(words) == 1 and (len(words[0]) < 4 or words[0] in GENERIC_NAMES):
                 continue
-            key = tuple(sorted(set(words)))
-            aliases.setdefault(key, (g, text))
+            if shortened and len(words) < 2:
+                continue  # "Labyrinth" from "Labyrinth: The War on Terror" is too vague
+            aliases.setdefault(tuple(words), (g, text))
     by_word: dict[str, list[tuple]] = {}
     for key in aliases:
         for w in key:
@@ -220,8 +222,8 @@ def not_the_game(title: str) -> bool:
     words = set(watch.normalize(title).split())
     if words & PARTS_WORDS:
         return True
-    if words & EXTRA_WORDS:
-        return not ("+" in title or "&" in title or words & BUNDLE_WORDS)
+    if words & EXTRA_WORDS or any(w.startswith(("uitbreiding", "expansion")) for w in words):
+        return not ("+" in title or words & BUNDLE_WORDS)
     return False
 
 
