@@ -49,7 +49,7 @@ L2_CATEGORY_ID = 1233
 
 # Listings whose title contains any of these (anywhere, case-insensitive) are skipped.
 # Substring match, so "puzzel" also catches "legpuzzel" and "puzzels".
-EXCLUDE_WORDS = ["puzzel", "puzzle", "jigsaw"]
+EXCLUDE_WORDS = ["puzzel", "puzzle", "jigsaw", "insert"]
 USER_AGENT = "Mozilla/5.0 (compatible; bgg-marktplaats-watch/1.0; personal use)"
 
 # Max price (EUR) for wishlist games without a "max:" comment. Set to None to skip those games.
