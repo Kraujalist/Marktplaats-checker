@@ -44,8 +44,8 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
-          SCAN_PAGES: ${{ inputs.deep_scan && '15' || '' }}
-          MAX_LOOKUPS: ${{ inputs.deep_scan && '250' || '' }}
+          DEEP_GAMES: ${{ inputs.deep_scan && '400' || '' }}
+          MAX_LOOKUPS: ${{ inputs.deep_scan && '400' || '' }}
         run: python deals.py
 
       - name: Save state

@@ -72,6 +72,7 @@ BUNDLE_WORDS = {"met", "incl", "inclusief", "plus", "inc", "including"}
 # Spin-offs that share the big game's name ("Catan Het Dobbelspel", "Carcassonne Junior").
 SPINOFF_WORDS = {
     "dobbelspel", "dice", "junior", "kids", "reisspel", "reiseditie", "travel", "pocket", "mini",
+    "amsterdam", "newyork", "york", "london", "berlin", "paris", "francisco",  # Ticket to Ride cities
 }
 
 # Skip "deals" whose title or description says the game is incomplete or damaged
@@ -175,6 +176,15 @@ def alias_names(name: str) -> list[tuple[str, bool]]:
     return out
 
 
+def search_text(name: str) -> str:
+    """How sellers usually write a name: shortened form if it still has 2+ words."""
+    forms = alias_names(name)
+    for text, shortened in reversed(forms):
+        if not shortened or len(set(watch.key_words(text))) >= 2:
+            return text
+    return name
+
+
 def build_index(games: list[dict]) -> tuple[dict, dict]:
     """alias key (sorted keywords) -> (game, alias text); word -> alias keys containing it."""
     aliases: dict[tuple, tuple[dict, str]] = {}
@@ -270,19 +280,24 @@ def games_in(text: str, aliases: dict, by_word: dict) -> list[dict]:
     return sorted(found.values(), key=lambda g: g["rank"])
 
 
+PREFETCHED: dict[str, list[dict]] = {}  # game id -> search results already fetched (deep scan)
+
+
 def usual_price(game: dict, alias: str, session, cache: dict, budget: list[int]) -> tuple[float | None, int]:
     """Median asking price of other ads for this game (cached for a week)."""
     entry = cache.get(game["id"])
     if entry and time.time() - entry["t"] < PRICE_CACHE_DAYS * 86400:
         return entry["median"], entry["n"]
-    if budget[0] <= 0:
-        return None, 0
-    budget[0] -= 1
-    try:
-        ads = watch.search_marktplaats(alias, session, limit=50, verbose=False)
-    except (requests.RequestException, ValueError):
-        return None, 0
-    time.sleep(2)
+    ads = PREFETCHED.get(game["id"])
+    if ads is None:
+        if budget[0] <= 0:
+            return None, 0
+        budget[0] -= 1
+        try:
+            ads = watch.search_marktplaats(alias, session, limit=50, verbose=False)
+        except (requests.RequestException, ValueError):
+            return None, 0
+        time.sleep(2)
     prices = [
         a["price"] for a in ads
         if a["price_type"] == "FIXED"
@@ -360,35 +375,51 @@ def main() -> int:
     refresh_rankings()
     games = load_games()
     aliases, by_word = build_index(games)
-    ignore = load_name_list(watch.GAMES_FILE) + load_name_list(SKIP_FILE)
-    print(f"Top {TOP_N} games loaded ({len(aliases)} name forms); ignoring {len(ignore)} wishlist/owned games.")
+    ignore_names = load_name_list(watch.GAMES_FILE) + load_name_list(SKIP_FILE)
+    # Map each wishlist/owned name to its exact BGG game, so owning "Pandemic"
+    # doesn't also hide "Pandemic Legacy".
+    ignore_ids = set()
+    for n in ignore_names:
+        hit = identify(n, aliases, by_word)
+        if hit and set(watch.key_words(n)) == set(watch.key_words(hit[1])):
+            ignore_ids.add(hit[0]["id"])
+    print(f"Top {TOP_N} games loaded ({len(aliases)} name forms); "
+          f"ignoring {len(ignore_ids)} wishlist/owned top games.")
 
     seen: dict = load_json(SEEN_FILE, {})
     cache: dict = load_json(PRICE_CACHE_FILE, {})
     session = requests.Session()
     session.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
 
-    # A deep scan (one-off, from the Actions tab) reads more pages and allows more price lookups.
-    pages = int(os.environ.get("SCAN_PAGES") or 1)
     max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
-    queries = SCAN_QUERIES if pages == 1 else SCAN_QUERIES[:2]
+    deep_games = int(os.environ.get("DEEP_GAMES") or 0)
 
     listings, failed, attempts = [], 0, 0
-    for q in queries:
-        for page in range(pages):
+    if deep_games:
+        # One-off deep scan: search each top game by name, which also finds older ads.
+        for g in games[:deep_games]:
+            if g["id"] in ignore_ids:
+                continue
+            text = search_text(g["name"])
             attempts += 1
             try:
-                batch = watch.search_marktplaats(q, session, limit=100, offset=page * 100, verbose=False)
-            except (requests.RequestException, ValueError) as e:
-                print(f"  ! '{q}' page {page}: {e}")
+                found_ads = watch.search_marktplaats(text, session, limit=50, verbose=False)
+            except (requests.RequestException, ValueError):
                 failed += 1
-                break
-            listings += batch
-            if pages > 1:
-                print(f"  '{q}' page {page}: {len(batch)} listings, oldest: {batch[-1]['date'] if batch else '-'}")
+                continue
+            PREFETCHED[g["id"]] = found_ads
+            listings += found_ads
+            time.sleep(1.5)
+        print(f"Deep scan: searched {attempts} top games by name.")
+    else:
+        for q in SCAN_QUERIES:
+            attempts += 1
+            try:
+                listings += watch.search_marktplaats(q, session, limit=100, verbose=False)
+            except (requests.RequestException, ValueError) as e:
+                print(f"  ! '{q}': {e}")
+                failed += 1
             time.sleep(2)
-            if len(batch) < 50:
-                break
     if failed == attempts:
         print("Could not read any Marktplaats listings.", file=sys.stderr)
         return 1
@@ -414,7 +445,7 @@ def main() -> int:
         if found and is_spinoff(title, found[1]):
             print(f"       spin-off, skipped | {title[:60]}")
             found = None
-        if found and not not_the_game(title) and not is_ignored(title, ignore):
+        if found and not not_the_game(title) and found[0]["id"] not in ignore_ids:
             if is_incomplete(full_text):
                 print(f"       incomplete/damaged, skipped | {title[:60]}")
                 seen[lst["id"]] = [price, now]
@@ -440,7 +471,7 @@ def main() -> int:
             deals.append({**lst, "kind": "lot", "contents": contents})
             seen[lst["id"]] = [price, now]
 
-    print(f"{n_new} new since last run (the rest were already judged). "
+    print(f"{n_new} judged (new, fixed-price; the rest were already judged or had no usable price). "
           f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
           f"{max_lookups - budget[0]} price lookups.")
 
