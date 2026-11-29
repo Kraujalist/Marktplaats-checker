@@ -33,6 +33,7 @@ import sys
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -50,6 +51,10 @@ L2_CATEGORY_ID = 1233
 # Listings whose title contains any of these (anywhere, case-insensitive) are skipped.
 # Substring match, so "puzzel" also catches "legpuzzel" and "puzzels".
 EXCLUDE_WORDS = ["puzzel", "puzzle", "jigsaw", "insert"]
+
+# Post a short summary to Discord on every run, even when nothing new was found,
+# so you can see the checker is alive. Set to False to only post when there are deals.
+SEND_EMPTY_SUMMARY = True
 USER_AGENT = "Mozilla/5.0 (compatible; bgg-marktplaats-watch/1.0; personal use)"
 
 # Max price (EUR) for wishlist games without a "max:" comment. Set to None to skip those games.
@@ -211,6 +216,7 @@ def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
                 "price_type": ptype,
                 "url": vip if vip.startswith("http") else MP_BASE + vip,
                 "city": (lst.get("location") or {}).get("cityName") or "",
+                "date": lst.get("date") or "",
                 "image": ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
                 or (lst.get("imageUrls") or [None])[0],
             }
@@ -220,18 +226,61 @@ def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
 
 # ---------------------------------------------------------------- Discord
 
-def post_to_discord(webhook: str, matches: list[dict]) -> None:
+def format_listing_date(raw: str) -> str:
+    """Marktplaats gives either an ISO timestamp or a display string like 'Vandaag'."""
+    if not raw:
+        return ""
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return f"<t:{int(dt.timestamp())}:R>"  # Discord renders e.g. "3 hours ago"
+    except ValueError:
+        return raw
+
+
+def send_discord(webhook: str, payload: dict) -> None:
+    payload = {"username": "Marktplaats Watch", **payload}
+    r = requests.post(webhook, json=payload, timeout=30)
+    if r.status_code == 429:
+        time.sleep(float(r.json().get("retry_after", 2)))
+        r = requests.post(webhook, json=payload, timeout=30)
+    r.raise_for_status()
+    time.sleep(1)
+
+
+def build_summary(n_matches: int, n_games_hit: int, n_checked: int, n_failed: int) -> str:
+    now = int(time.time())
+    if n_matches:
+        deals = f"**{n_matches} new deal{'s' if n_matches != 1 else ''}**"
+        line = f"{deals} for {n_games_hit} game{'s' if n_games_hit != 1 else ''}"
+    else:
+        line = "No new deals"
+    text = f"🎲 **Marktplaats check** · <t:{now}:f>\n{line} · {n_checked} games checked"
+    if n_failed:
+        text += f" · ⚠️ {n_failed} searches failed"
+    return text
+
+
+def post_to_discord(webhook: str, matches: list[dict], summary: str) -> None:
+    send_discord(webhook, {"content": summary})
+
+    run_time = datetime.now(timezone.utc).isoformat()
     embeds = []
     for m in matches:
         bid = " (bieden)" if m["price_type"] in {"FAST_BID", "MIN_BID", "BID_FROM"} else ""
+        details = [f"Wishlist: {m['game']}"]
+        if m["city"]:
+            details.append(m["city"])
+        posted = format_listing_date(m.get("date", ""))
+        if posted:
+            details.append(f"posted {posted}")
         embed = {
             "title": m["title"][:256],
             "url": m["url"],
             "description": (
-                f"**€{m['price']:.2f}**{bid} · max €{m['max_price']:.0f}\n"
-                f"Wishlist: {m['game']}" + (f" · {m['city']}" if m["city"] else "")
+                f"**€{m['price']:.2f}**{bid} · max €{m['max_price']:.0f}\n" + " · ".join(details)
             ),
             "color": 0xF2A900,
+            "timestamp": run_time,  # shown in each card's footer, in your local time
         }
         img = m.get("image")
         if img:
@@ -240,13 +289,7 @@ def post_to_discord(webhook: str, matches: list[dict]) -> None:
 
     # Discord allows max 10 embeds per message.
     for i in range(0, len(embeds), 10):
-        payload = {"username": "Marktplaats Watch", "embeds": embeds[i : i + 10]}
-        r = requests.post(webhook, json=payload, timeout=30)
-        if r.status_code == 429:
-            time.sleep(float(r.json().get("retry_after", 2)))
-            r = requests.post(webhook, json=payload, timeout=30)
-        r.raise_for_status()
-        time.sleep(1)
+        send_discord(webhook, {"embeds": embeds[i : i + 10]})
 
 
 # ---------------------------------------------------------------- main
@@ -282,11 +325,13 @@ def main() -> int:
     session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
 
     new_matches = []
+    n_failed = 0
     for g in watched:
         try:
             listings = search_marktplaats(g["query"], session)
         except (requests.RequestException, ValueError) as e:
             print(f"  ! {g['name']}: search failed ({e})")
+            n_failed += 1
             continue
         for lst in listings:
             if lst["id"] in seen:
@@ -302,13 +347,15 @@ def main() -> int:
         print(f"  {g['name']} (≤ €{g['max_price']:.0f}): {len(listings)} listings checked")
         time.sleep(2)  # be polite
 
+    n_games_hit = len({m["game"] for m in new_matches})
+    summary = build_summary(len(new_matches), n_games_hit, len(watched), n_failed)
     print(f"New matches: {len(new_matches)}")
-    if new_matches:
-        if dry_run:
-            for m in new_matches:
-                print(f"  €{m['price']:.2f}  {m['title']}  {m['url']}")
-        else:
-            post_to_discord(webhook, new_matches)
+    if dry_run:
+        print(summary)
+        for m in new_matches:
+            print(f"  €{m['price']:.2f}  {m['title']}  {m['url']}")
+    elif new_matches or SEND_EMPTY_SUMMARY:
+        post_to_discord(webhook, new_matches, summary)
 
     if not dry_run:
         save_seen(seen)
