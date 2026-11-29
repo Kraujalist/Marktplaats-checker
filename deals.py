@@ -48,7 +48,9 @@ MIN_COMPARABLES = 3         # need this many other ads to know the "usual" price
 FALLBACK_RANK = 300         # with too few other ads: only top-300 games...
 FALLBACK_MAX_PRICE = 10.0   # ...at €10 or less
 MIN_PRICE = 2.0             # ignore €0.01/€1 placeholder prices (free listings still count)
-SCAN_PAGES = 2              # pages of 100 newest listings per run
+# Marktplaats ignores the category when there's no search term, so browse the newest listings
+# with broad terms instead (each returns the newest 100 matches in the board game categories).
+SCAN_QUERIES = ["bordspel", "spel", "kaartspel"]
 MAX_PRICE_LOOKUPS = 25      # max extra searches per run to learn usual prices
 PRICE_CACHE_DAYS = 7        # reuse a learned usual price for this long
 RANKS_REFRESH_DAYS = 7      # refresh the BGG top list weekly
@@ -295,36 +297,6 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
 
 
 
-def diagnose(session) -> None:
-    """Dry-run only: show what different browse requests return (temporary)."""
-    from collections import Counter
-    variants = {
-        "l1+l2": {"l1CategoryId": 1099, "l2CategoryId": 1233},
-        "l2 only": {"l2CategoryId": 1233},
-        "l1+l2+attr": {"l1CategoryId": 1099, "l2CategoryId": 1233, "attributesByKey[]": "offeredSince:Altijd"},
-        "l1+2744": {"l1CategoryId": 1099, "l2CategoryId": 2744},
-        "l1+2743": {"l1CategoryId": 1099, "l2CategoryId": 2743},
-        "query bordspel": {"l1CategoryId": 1099, "l2CategoryId": 1233, "query": "bordspel"},
-        "query spel": {"l1CategoryId": 1099, "l2CategoryId": 1233, "query": "spel"},
-    }
-    for name, extra in variants.items():
-        params = {"limit": 100, "offset": 0, "sortBy": "SORT_INDEX", "sortOrder": "DECREASING", **extra}
-        try:
-            r = session.get(watch.MP_SEARCH_URL, params=params, timeout=30)
-            data = r.json()
-        except Exception as e:  # noqa: BLE001
-            print(f"  [diag] {name}: error {e}")
-            continue
-        ls = data.get("listings", [])
-        cats = Counter(str(l.get("categoryId")) for l in ls)
-        dates = [l.get("date") for l in ls[:3]]
-        print(f"  [diag] {name}: HTTP {r.status_code}, {len(ls)} listings, total={data.get('totalResultCount')}, "
-              f"cats={dict(cats.most_common(6))}, first dates={dates}")
-        for l in ls[:4]:
-            print(f"         - [{l.get('categoryId')}] {(l.get('title') or '')[:60]}")
-        time.sleep(2)
-
-
 # ------------------------------------------------------------------ main
 
 def main() -> int:
@@ -345,26 +317,24 @@ def main() -> int:
     session = requests.Session()
     session.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
 
-    if dry_run:
-        diagnose(session)
-
     listings, failed = [], 0
-    for page in range(SCAN_PAGES):
+    for q in SCAN_QUERIES:
         try:
-            listings += watch.search_marktplaats("", session, limit=100, offset=page * 100, verbose=False)
+            listings += watch.search_marktplaats(q, session, limit=100, verbose=False)
         except (requests.RequestException, ValueError) as e:
-            print(f"  ! page {page}: {e}")
+            print(f"  ! '{q}': {e}")
             failed += 1
         time.sleep(2)
-    if failed == SCAN_PAGES:
+    if failed == len(SCAN_QUERIES):
         print("Could not read any Marktplaats listings.", file=sys.stderr)
         return 1
+    listings = list({l["id"]: l for l in listings}.values())
     print(f"Scanned {len(listings)} newest listings.")
 
     budget = [MAX_PRICE_LOOKUPS]
     deals, n_matched = [], 0
     now = int(time.time())
-    for lst in {l["id"]: l for l in listings}.values():
+    for lst in listings:
         title, price = lst["title"], lst["price"]
         prev = seen.get(lst["id"])
         if prev and price >= prev[0]:
