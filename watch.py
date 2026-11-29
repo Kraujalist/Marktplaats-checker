@@ -46,6 +46,10 @@ GAMES_FILE = Path(__file__).with_name("games.txt")
 # Marktplaats category: Hobby en Vrije tijd (1099) > Gezelschapsspellen | Bordspellen (1233).
 L1_CATEGORY_ID = 1099
 L2_CATEGORY_ID = 1233
+
+# Listings whose title contains any of these (anywhere, case-insensitive) are skipped.
+# Substring match, so "puzzel" also catches "legpuzzel" and "puzzels".
+EXCLUDE_WORDS = ["puzzel", "puzzle", "jigsaw"]
 USER_AGENT = "Mozilla/5.0 (compatible; bgg-marktplaats-watch/1.0; personal use)"
 
 # Max price (EUR) for wishlist games without a "max:" comment. Set to None to skip those games.
@@ -70,6 +74,11 @@ def normalize(text: str) -> str:
 def key_words(name: str) -> list[str]:
     words = [w for w in normalize(name).split() if w not in STOPWORDS]
     return words or normalize(name).split()
+
+
+def is_excluded(listing_title: str) -> bool:
+    title = normalize(listing_title)
+    return any(w in title for w in EXCLUDE_WORDS)
 
 
 def title_matches(game_query: str, listing_title: str) -> bool:
@@ -285,6 +294,8 @@ def main() -> int:
             if lst["price"] > g["max_price"]:
                 continue
             if not title_matches(g["query"], lst["title"]):
+                continue
+            if is_excluded(lst["title"]):
                 continue
             new_matches.append({**lst, "game": g["name"], "max_price": g["max_price"]})
             seen.add(lst["id"])
