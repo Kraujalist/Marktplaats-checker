@@ -1,41 +1,41 @@
 # One game per line, optionally with a max price in euros: Name, price
 # No price = the default (€15). Lines starting with # are ignored.
-# Imported from the BGG wishlist (collection export, 2026-11-29). Some names are shortened
-# to how sellers usually write them, since every word must appear in the listing title.
-Above and Below
-Akrotiri
-Altiplano
-Battle for Rokugan
-Brass Birmingham
-Bus
-Dice City
-Downtown
-Dune
-Eclipse Second Dawn
-Fief
-Flatiron
-Forbidden Stars
-Ginkgopolis
-El Grande
-Heat Pedal to the Metal
-IKI
-The King Is Dead
-Living Forest
-Lords of Vegas
-Lords of Waterdeep
-Lost Ruins of Arnak
-Magical Athlete
-My City
-Oath
-The Old King's Crown
-Ostia
-Pax Pamir
-Race for the Galaxy
-Rebirth
-Roll for the Galaxy
-Terraforming Mars
-Tigris & Euphrates
-The White Castle
-Wingspan Pocket
+# Prices = about half of the new price in Dutch shops (Nov 2026), rounded down.
+# (checked) = looked up on bordspellenvergelijken.nl; the rest are estimates, adjust freely.
+Above and Below, 24         # checked, new ~€48
+Akrotiri, 16                # checked, new ~€32
+Altiplano, 21               # checked, new ~€42
+Battle for Rokugan, 21      # checked, new ~€43
+Brass Birmingham, 30        # checked, new ~€60
+Bus, 37                     # checked, new ~€75
+Dice City, 20               # checked, new ~€40
+Downtown, 25                # not released yet, guess
+Dune, 25                    # checked (GF9 film version ~€50)
+Eclipse Second Dawn, 75
+Fief, 35
+Flatiron, 12
+Forbidden Stars, 40         # out of print, rarely this cheap
+Ginkgopolis, 20
+El Grande, 22
+Heat Pedal to the Metal, 27
+IKI, 27
+The King Is Dead, 15
+Living Forest, 17
+Lords of Vegas, 22
+Lords of Waterdeep, 22
+Lost Ruins of Arnak, 25
+Magical Athlete, 17
+My City, 17
+Oath, 45
+The Old King's Crown, 35
+Ostia, 32
+Pax Pamir, 32
+Race for the Galaxy, 17
+Rebirth, 22
+Roll for the Galaxy, 22
+Terraforming Mars, 25
+Tigris & Euphrates, 25
+The White Castle, 17
+Wingspan Pocket, 12
 # "Want to buy" on BGG (not on wishlist):
-Men at Work
+Men at Work, 20

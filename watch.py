@@ -359,6 +359,9 @@ def main() -> int:
 
     if not dry_run:
         save_seen(seen)
+    if watched and n_failed == len(watched):
+        print("Every search failed; Marktplaats may be blocking requests.", file=sys.stderr)
+        return 1  # makes the GitHub run fail, which triggers the Discord failure alert
     return 0
 
 
