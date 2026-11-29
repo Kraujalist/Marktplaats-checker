@@ -42,6 +42,10 @@ MP_SEARCH_URL = "https://www.marktplaats.nl/lrp/api/search"
 MP_BASE = "https://www.marktplaats.nl"
 SEEN_FILE = Path(__file__).with_name("seen.json")
 GAMES_FILE = Path(__file__).with_name("games.txt")
+
+# Marktplaats category: Hobby en Vrije tijd (1099) > Gezelschapsspellen | Bordspellen (1233).
+L1_CATEGORY_ID = 1099
+L2_CATEGORY_ID = 1233
 USER_AGENT = "Mozilla/5.0 (compatible; bgg-marktplaats-watch/1.0; personal use)"
 
 # Max price (EUR) for wishlist games without a "max:" comment. Set to None to skip those games.
@@ -167,6 +171,8 @@ def merge_games(bgg: list[dict], extra: list[dict]) -> list[dict]:
 def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
     params = {
         "query": query,
+        "l1CategoryId": L1_CATEGORY_ID,
+        "l2CategoryId": L2_CATEGORY_ID,
         "limit": 50,
         "offset": 0,
         "sortBy": "SORT_INDEX",
