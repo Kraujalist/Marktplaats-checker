@@ -53,7 +53,6 @@ L2_CATEGORY_ID = 1233
 EXCLUDE_WORDS = [
     "puzzel", "puzzle", "jigsaw", "insert",
     "hot wheels", "hotwheels", "matchbox", "buggy",  # Dune Buggy toy cars
-    "imperium",  # Dune: Imperium is a different game than Dune
 ]
 
 # Post a short summary to Discord on every run, even when nothing new was found,
