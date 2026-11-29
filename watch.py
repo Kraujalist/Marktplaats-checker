@@ -50,7 +50,11 @@ L2_CATEGORY_ID = 1233
 
 # Listings whose title contains any of these (anywhere, case-insensitive) are skipped.
 # Substring match, so "puzzel" also catches "legpuzzel" and "puzzels".
-EXCLUDE_WORDS = ["puzzel", "puzzle", "jigsaw", "insert"]
+EXCLUDE_WORDS = [
+    "puzzel", "puzzle", "jigsaw", "insert",
+    "hot wheels", "hotwheels", "matchbox", "buggy",  # Dune Buggy toy cars
+    "imperium",  # Dune: Imperium is a different game than Dune
+]
 
 # Post a short summary to Discord on every run, even when nothing new was found,
 # so you can see the checker is alive. Set to False to only post when there are deals.
