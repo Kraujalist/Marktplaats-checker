@@ -56,12 +56,13 @@ PRICED_TYPES = {"FIXED", "MIN_BID", "FAST_BID", "BID_FROM"}
 
 MAX_RE = re.compile(r"max\s*[:=]\s*€?\s*(\d+(?:[.,]\d{1,2})?)", re.I)
 QUERY_RE = re.compile(r"q\s*[:=]\s*([^|\n]+)", re.I)
-STOPWORDS = {"the", "of", "a", "an", "and", "de", "het", "een", "en", "edition", "editie"}
+STOPWORDS = {"the", "of", "a", "an", "and", "for", "to", "in", "de", "het", "een", "en", "edition", "editie"}
 
 
 # ---------------------------------------------------------------- helpers
 
 def normalize(text: str) -> str:
+    text = re.sub(r"['\u2019`]", "", text)  # King's -> Kings
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9 ]+", " ", text.lower()).strip()
 

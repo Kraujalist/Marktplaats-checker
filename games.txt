@@ -1,11 +1,41 @@
 # One game per line, optionally with a max price in euros: Name, price
 # No price = the default (€15). Lines starting with # are ignored.
-# Games here are checked alongside your BGG wishlist (and override it for the same name).
-Splendor Duel
-Space Base
+# Imported from the BGG wishlist (collection export, 2026-11-29). Some names are shortened
+# to how sellers usually write them, since every word must appear in the listing title.
+Above and Below
+Akrotiri
+Altiplano
+Battle for Rokugan
+Brass Birmingham
+Bus
+Dice City
+Downtown
+Dune
+Eclipse Second Dawn
+Fief
+Flatiron
+Forbidden Stars
+Ginkgopolis
+El Grande
+Heat Pedal to the Metal
+IKI
+The King Is Dead
 Living Forest
-Lost Cities
-Res Arcana
-Fantastic Factories
-Sagrada
-Jaipur
+Lords of Vegas
+Lords of Waterdeep
+Lost Ruins of Arnak
+Magical Athlete
+My City
+Oath
+The Old King's Crown
+Ostia
+Pax Pamir
+Race for the Galaxy
+Rebirth
+Roll for the Galaxy
+Terraforming Mars
+Tigris & Euphrates
+The White Castle
+Wingspan Pocket
+# "Want to buy" on BGG (not on wishlist):
+Men at Work
