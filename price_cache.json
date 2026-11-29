@@ -1,9 +1,21 @@
 {
+"108745": {
+"median": 10.0,
+"n": 3,
+"name": "Seasons",
+"t": 1795983677
+},
 "113924": {
 "median": 60.0,
 "n": 11,
 "name": "Zombicide",
 "t": 1795966843
+},
+"127398": {
+"median": 18.75,
+"n": 2,
+"name": "Legends of Andor",
+"t": 1795983669
 },
 "13": {
 "median": 25.0,
@@ -17,11 +29,41 @@
 "name": "Ticket to Ride: Europe",
 "t": 1795966833
 },
+"172081": {
+"median": 25.0,
+"n": 1,
+"name": "Burgle Bros.",
+"t": 1795983674
+},
+"181304": {
+"median": 20.0,
+"n": 7,
+"name": "Mysterium",
+"t": 1795983672
+},
 "276025": {
 "median": 36.25,
 "n": 4,
 "name": "Maracaibo",
 "t": 1795966838
+},
+"283948": {
+"median": 45.0,
+"n": 3,
+"name": "Marco Polo II: In the Service of the Khan",
+"t": 1795983687
+},
+"2955": {
+"median": 30.0,
+"n": 5,
+"name": "Mexica",
+"t": 1795983651
+},
+"31260": {
+"median": 29.99,
+"n": 7,
+"name": "Agricola",
+"t": 1795983657
 },
 "318243": {
 "median": 15.0,
@@ -29,11 +71,59 @@
 "name": "Hitster",
 "t": 1795966835
 },
+"334065": {
+"median": 35.0,
+"n": 2,
+"name": "Verdant",
+"t": 1795983664
+},
+"338960": {
+"median": 90.0,
+"n": 1,
+"name": "Slay the Spire: The Board Game",
+"t": 1795983667
+},
+"350184": {
+"median": 8.5,
+"n": 3,
+"name": "Earth",
+"t": 1795983659
+},
 "356080": {
 "median": 460.0,
 "n": 1,
 "name": "The Elder Scrolls: Betrayal of the Second Era",
 "t": 1795966840
+},
+"357563": {
+"median": 18.745,
+"n": 2,
+"name": "Akropolis",
+"t": 1795983662
+},
+"358320": {
+"median": 55.0,
+"n": 2,
+"name": "Sleeping Gods: Distant Skies",
+"t": 1795983649
+},
+"420087": {
+"median": 10.0,
+"n": 6,
+"name": "Flip 7",
+"t": 1795983680
+},
+"421006": {
+"median": 15.0,
+"n": 1,
+"name": "The Lord of the Rings: Duel for Middle-earth",
+"t": 1795983654
+},
+"50": {
+"median": 7.5,
+"n": 9,
+"name": "Lost Cities",
+"t": 1795983684
 },
 "9209": {
 "median": 25.0,
