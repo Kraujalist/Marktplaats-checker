@@ -1,0 +1,41 @@
+# BGG wishlist → Marktplaats → Discord
+
+Checks your BoardGameGeek wishlist on Marktplaats once a day and pings Discord
+when a game shows up at or under your max price. Each listing is only sent once.
+
+## Setup (about 10 minutes)
+
+1. **BGG token**: register an app at <https://boardgamegeek.com/applications>
+   (non-commercial, personal use) and copy the token.
+2. **Discord webhook**: in your server, go to *Channel settings → Integrations → Webhooks →
+   New Webhook → Copy Webhook URL*.
+3. **Set prices on BGG**: edit each wishlist item and put this in the comment:
+   - `max: 25`
+   - with a custom search text: `max: 25 | q: splendor duel`
+   
+   Games without `max:` default to €15 (change `DEFAULT_MAX_PRICE` in watch.py).
+4. **GitHub repo**: create a **private** repo and upload `watch.py` and
+   `.github/workflows/daily.yml`.
+5. **Secrets**: in the repo, go to *Settings → Secrets and variables → Actions → New repository secret*
+   and add:
+   - `BGG_USERNAME`
+   - `BGG_TOKEN`
+   - `DISCORD_WEBHOOK_URL`
+6. **Test**: go to *Actions → Daily Marktplaats check → Run workflow*.
+
+## Testing locally
+
+```bash
+pip install requests
+BGG_USERNAME=you BGG_TOKEN=xxx DRY_RUN=1 python watch.py
+```
+
+## Notes
+
+- Matching works like this: every significant word of the game name (or your `q:`) must appear in
+  the listing title. If a Dutch listing uses a different title, set `q:` to that title.
+- Bid listings ("bieden") are included when they show a price, and are labelled.
+- Marktplaats has no official API. The script uses the JSON endpoint their website uses,
+  so it can break if they change it. If GitHub's servers get blocked, run it on your own
+  machine with cron instead.
+- First run: everything currently listed under your price gets sent once.
