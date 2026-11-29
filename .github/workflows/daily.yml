@@ -4,7 +4,7 @@ on:
   schedule:
     # Times are UTC: 09:07, 15:07 and 21:07 Amsterdam in winter (one hour later in summer).
     # Deliberately not on the hour: GitHub delays or drops scheduled runs at :00 when busy.
-    - cron: "7 8,14,20 * * *"
+    - cron: " 8 8,14,20 * * *"
   workflow_dispatch:        # lets you run it manually from the Actions tab
 
 permissions:
