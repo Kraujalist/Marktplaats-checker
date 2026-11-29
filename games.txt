@@ -1,0 +1,11 @@
+# One game per line, optionally with a max price in euros: Name, price
+# No price = the default (€15). Lines starting with # are ignored.
+# Games here are checked alongside your BGG wishlist (and override it for the same name).
+Splendor Duel
+Space Base
+Living Forest
+Lost Cities
+Res Arcana
+Fantastic Factories
+Sagrada
+Jaipur

@@ -11,9 +11,15 @@ Optionally override the search text:
     max: 25 | q: splendor duel
 Games without a "max:" use DEFAULT_MAX_PRICE (EUR 15).
 
+Extra games (or all games, if you have no BGG token yet) can go in games.txt,
+one per line, optionally with a max price:
+    Splendor Duel, 20
+    Lost Cities
+Lines starting with # are ignored. games.txt entries override BGG for the same name.
+
 Environment variables:
-    BGG_USERNAME         your BGG username (required)
-    BGG_TOKEN            BGG XML API token (required, from boardgamegeek.com/applications)
+    BGG_USERNAME         your BGG username (optional if games.txt is used)
+    BGG_TOKEN            BGG XML API token (optional if games.txt is used)
     DISCORD_WEBHOOK_URL  Discord channel webhook URL (required unless DRY_RUN=1)
     DRY_RUN=1            print matches instead of posting to Discord
 """
@@ -35,6 +41,7 @@ BGG_COLLECTION_URL = "https://boardgamegeek.com/xmlapi2/collection"
 MP_SEARCH_URL = "https://www.marktplaats.nl/lrp/api/search"
 MP_BASE = "https://www.marktplaats.nl"
 SEEN_FILE = Path(__file__).with_name("seen.json")
+GAMES_FILE = Path(__file__).with_name("games.txt")
 USER_AGENT = "Mozilla/5.0 (compatible; bgg-marktplaats-watch/1.0; personal use)"
 
 # Max price (EUR) for wishlist games without a "max:" comment. Set to None to skip those games.
@@ -129,6 +136,32 @@ def fetch_wishlist(username: str, token: str) -> list[dict]:
     return games
 
 
+def load_games_file(path: Path = GAMES_FILE) -> list[dict]:
+    if not path.exists():
+        return []
+    games = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        m = re.fullmatch(r"(.+?)\s*,\s*€?\s*(\d+(?:[.,]\d{1,2})?)", line)
+        if m:
+            name, max_price = m.group(1), float(m.group(2).replace(",", "."))
+        else:
+            name, max_price = line, DEFAULT_MAX_PRICE
+        name = name.strip()
+        games.append({"id": None, "name": name, "max_price": max_price, "query": name})
+    return games
+
+
+def merge_games(bgg: list[dict], extra: list[dict]) -> list[dict]:
+    """games.txt entries override BGG entries with the same (normalized) name."""
+    merged = {normalize(g["name"]): g for g in bgg}
+    for g in extra:
+        merged[normalize(g["name"])] = g
+    return list(merged.values())
+
+
 # ---------------------------------------------------------------- Marktplaats
 
 def search_marktplaats(query: str, session: requests.Session) -> list[dict]:
@@ -208,16 +241,25 @@ def main() -> int:
     webhook = os.environ.get("DISCORD_WEBHOOK_URL")
     dry_run = os.environ.get("DRY_RUN") == "1"
 
-    if not username or not token:
-        print("Set BGG_USERNAME and BGG_TOKEN.", file=sys.stderr)
-        return 2
     if not webhook and not dry_run:
         print("Set DISCORD_WEBHOOK_URL (or DRY_RUN=1).", file=sys.stderr)
         return 2
 
-    games = fetch_wishlist(username, token)
+    bgg_games: list[dict] = []
+    if username and token:
+        bgg_games = fetch_wishlist(username, token)
+        print(f"BGG wishlist: {len(bgg_games)} games.")
+    else:
+        print("No BGG_USERNAME/BGG_TOKEN set; skipping BGG.")
+    file_games = load_games_file()
+    print(f"games.txt: {len(file_games)} games.")
+    games = merge_games(bgg_games, file_games)
+    if not games:
+        print("No games to check: add a BGG token or put games in games.txt.", file=sys.stderr)
+        return 2
+
     watched = [g for g in games if g["max_price"] is not None]
-    print(f"Wishlist: {len(games)} games, {len(watched)} with a max price.")
+    print(f"Checking {len(watched)} games.")
 
     seen = load_seen()
     session = requests.Session()

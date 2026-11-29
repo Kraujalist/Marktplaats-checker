@@ -23,6 +23,18 @@ when a game shows up at or under your max price. Each listing is only sent once.
    - `DISCORD_WEBHOOK_URL`
 6. **Test**: go to *Actions → Daily Marktplaats check → Run workflow*.
 
+## No BGG token yet? Use games.txt
+
+`games.txt` lists games to check, one per line, optionally with a price:
+
+```
+Splendor Duel, 20
+Lost Cities
+```
+
+It works without BGG secrets, and alongside the BGG wishlist once you add them
+(for the same game, games.txt wins).
+
 ## Testing locally
 
 ```bash
