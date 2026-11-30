@@ -428,6 +428,13 @@ def main() -> int:
     max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
     deep_games = int(os.environ.get("DEEP_GAMES") or 0)
 
+    if dry_run:  # temporary: inspect image fields
+        r = session.get(watch.MP_SEARCH_URL, params={"query": "bordspel", "l1CategoryId": 1099, "l2CategoryId": 1233, "limit": 2}, timeout=30)
+        for l in r.json().get("listings", [])[:2]:
+            print("[img] pictures:", json.dumps(l.get("pictures"))[:600])
+            print("[img] imageUrls:", json.dumps(l.get("imageUrls"))[:300])
+            print("[img] other keys:", sorted(l.keys()))
+
     listings, failed, attempts = [], 0, 0
     if deep_games:
         # One-off deep scan: search each top game by name, which also finds older ads.
