@@ -114,18 +114,29 @@ def fetch_collection(username: str, rated_only: bool) -> dict[str, dict]:
 
 
 def fetch_fans(game_id: str, pages: int) -> dict[str, float]:
-    """username -> rating, for users who rated this game (first `pages` pages)."""
-    fans = {}
-    for page in range(1, pages + 1):
+    """username -> rating for the highest ratings of a game.
+    BGG lists ratings lowest first, so read the last `pages` pages."""
+    def read(page):
         root = bgg_get("thing", {"id": game_id, "ratingcomments": 1, "page": page, "pagesize": 100})
-        comments = root.findall(".//comments/comment")
-        for c in comments:
+        box = root.find(".//comments")
+        total = int(box.get("totalitems", 0)) if box is not None else 0
+        out = {}
+        for c in root.findall(".//comments/comment"):
             try:
-                fans[c.get("username")] = float(c.get("rating"))
+                out[c.get("username")] = float(c.get("rating"))
             except (TypeError, ValueError):
                 pass
-        if len(comments) < 100:
-            break
+        return out, total
+
+    first, total = read(1)
+    last = max(1, math.ceil(total / 100))
+    fans = dict(first) if last <= pages else {}
+    for page in range(last, max(1, last - pages + 1) - 1, -1):
+        if page == 1:
+            fans.update(first)
+            continue
+        got, _ = read(page)
+        fans.update(got)
     return fans
 
 
