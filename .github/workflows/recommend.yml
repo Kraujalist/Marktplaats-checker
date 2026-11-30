@@ -1,0 +1,66 @@
+name: Recommendations
+
+# Refreshes monthly (checked after every "Daily Marktplaats check"), or by hand from the Actions tab.
+on:
+  workflow_run:
+    workflows: ["Daily Marktplaats check"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only write results to the log, don't post or save"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: recommendations
+  cancel-in-progress: false
+
+jobs:
+  recommend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Build recommendations
+        env:
+          BGG_USERNAME: ${{ secrets.BGG_USERNAME }}
+          BGG_TOKEN: ${{ secrets.BGG_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: python recommend.py
+
+      - name: Save results
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add recommend_state.json recommendations.csv recommendations.md 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Update recommendations"
+          for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 5; done
+          exit 1
+
+      - name: Tell Discord if something broke
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -z "$DISCORD_WEBHOOK_URL" ] && exit 0
+          curl -sS -H "Content-Type: application/json" \
+            -d "{\"username\":\"Marktplaats Watch\",\"content\":\"⚠️ **Recommendations failed.** Log: $RUN_URL\"}" \
+            "$DISCORD_WEBHOOK_URL"
