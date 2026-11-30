@@ -368,13 +368,14 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
             if d.get("median"):
                 pct = round(100 * (1 - d["price"] / d["median"]))
                 lines.append(f"{price} · usually ~€{d['median']:.0f} here ({d['n']} ads) · **−{pct}%**")
+                color = watch.COLOR_GREAT if pct >= 60 else watch.COLOR_GOOD
             else:
                 lines.append(f"{price} · few other ads to compare")
+                color = watch.COLOR_GREAT if d["price"] == 0 else watch.COLOR_OK
             lines.append(
                 f"[{g['name']}](https://boardgamegeek.com/boardgame/{g['id']}) ({g['year']}) · "
                 f"BGG #{g['rank']} · ★{g['average']:.1f}"
             )
-            color = 0x2ECC71
         else:
             contents = d.get("contents") or []
             if contents:
@@ -390,7 +391,7 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
         embed = {"title": d["title"][:256], "url": d["url"], "description": "\n".join(lines), "color": color}
         img = d.get("image")
         if img:
-            embed["thumbnail"] = {"url": img if img.startswith("http") else "https:" + img}
+            embed["image"] = {"url": img if img.startswith("http") else "https:" + img}
         embeds.append(embed)
     for i in range(0, len(embeds), 10):
         watch.send_discord(webhook, {"embeds": embeds[i : i + 10]})
@@ -427,13 +428,6 @@ def main() -> int:
 
     max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
     deep_games = int(os.environ.get("DEEP_GAMES") or 0)
-
-    if dry_run:  # temporary: inspect image fields
-        r = session.get(watch.MP_SEARCH_URL, params={"query": "bordspel", "l1CategoryId": 1099, "l2CategoryId": 1233, "limit": 2}, timeout=30)
-        for l in r.json().get("listings", [])[:2]:
-            print("[img] pictures:", json.dumps(l.get("pictures"))[:600])
-            print("[img] imageUrls:", json.dumps(l.get("imageUrls"))[:300])
-            print("[img] other keys:", sorted(l.keys()))
 
     listings, failed, attempts = [], 0, 0
     if deep_games:

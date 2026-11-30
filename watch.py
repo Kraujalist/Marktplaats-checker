@@ -34,6 +34,8 @@ import time
 import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+import statistics
 from pathlib import Path
 
 import requests
@@ -60,9 +62,15 @@ EXCLUDE_WORDS = [
     "volkswagen", "miniatuur",  # model VW buses matching "Bus"
 ]
 
-# Post a short summary to Discord on every run, even when nothing new was found,
-# so you can see the checker is alive. Set to False to only post when there are deals.
+# On runs with nothing new, only the evening run posts "No new deals" (a daily sign of life).
+# Set to False to never post when there's nothing new.
 SEND_EMPTY_SUMMARY = True
+EMPTY_SUMMARY_FROM_HOUR = 20  # Amsterdam time; the 21:00 run
+
+# Card colours by how good the deal is.
+COLOR_GREAT = 0x2ECC71  # green
+COLOR_GOOD = 0xF1C40F   # yellow
+COLOR_OK = 0x95A5A6     # grey
 USER_AGENT = "Mozilla/5.0 (compatible; bgg-marktplaats-watch/1.0; personal use)"
 
 # Max price (EUR) for wishlist games without a "max:" comment. Set to None to skip those games.
@@ -241,7 +249,8 @@ def search_marktplaats(
                 "date": lst.get("date") or "",
                 "category": cat,
                 "description": lst.get("description") or "",
-                "image": ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
+                "image": ((lst.get("pictures") or [{}])[0] or {}).get("largeUrl")
+                or ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
                 or (lst.get("imageUrls") or [None])[0],
             }
         )
@@ -249,6 +258,10 @@ def search_marktplaats(
 
 
 # ---------------------------------------------------------------- Discord
+
+def amsterdam_hour() -> int:
+    return datetime.now(ZoneInfo("Europe/Amsterdam")).hour
+
 
 def format_listing_date(raw: str) -> str:
     """Marktplaats gives either an ISO timestamp or a display string like 'Vandaag'."""
@@ -303,6 +316,18 @@ def post_to_discord(webhook: str, matches: list[dict], summary: str) -> None:
     embeds = []
     for m in matches:
         bid = " (bieden)" if m["price_type"] in {"FAST_BID", "MIN_BID", "BID_FROM"} else ""
+        under = round(100 * (1 - m["price"] / m["max_price"])) if m["max_price"] else 0
+        price_line = f"**€{m['price']:.2f}**{bid} · max €{m['max_price']:.0f}"
+        if under > 0:
+            price_line += f" ({under}% under)"
+        usual = m.get("usual")
+        if usual:
+            price_line += f" · usually ~€{usual:.0f} here"
+        # Colour: compare with the usual price if known, otherwise with your max.
+        ref = usual or m["max_price"]
+        ratio = m["price"] / ref if ref else 1
+        color = COLOR_GREAT if ratio <= 0.6 else COLOR_GOOD if ratio <= 0.85 else COLOR_OK
+
         details = [f"Wishlist: {m['game']}"]
         if m["city"]:
             details.append(m["city"])
@@ -312,15 +337,13 @@ def post_to_discord(webhook: str, matches: list[dict], summary: str) -> None:
         embed = {
             "title": m["title"][:256],
             "url": m["url"],
-            "description": (
-                f"**€{m['price']:.2f}**{bid} · max €{m['max_price']:.0f}\n" + " · ".join(details)
-            ),
-            "color": 0xF2A900,
+            "description": price_line + "\n" + " · ".join(details),
+            "color": color,
             "timestamp": run_time,  # shown in each card's footer, in your local time
         }
         img = m.get("image")
         if img:
-            embed["thumbnail"] = {"url": img if img.startswith("http") else "https:" + img}
+            embed["image"] = {"url": img if img.startswith("http") else "https:" + img}
         embeds.append(embed)
 
     # Discord allows max 10 embeds per message.
@@ -369,6 +392,12 @@ def main() -> int:
             print(f"  ! {g['name']}: search failed ({e})")
             n_failed += 1
             continue
+        comparable = [
+            l["price"] for l in listings
+            if l["price_type"] == "FIXED" and l["price"] >= 2
+            and title_matches(g["query"], l["title"]) and not is_excluded(l["title"])
+        ]
+        usual = statistics.median(comparable) if len(comparable) >= 3 else None
         for lst in listings:
             if lst["id"] in seen:
                 continue
@@ -378,7 +407,7 @@ def main() -> int:
                 continue
             if is_excluded(lst["title"]):
                 continue
-            new_matches.append({**lst, "game": g["name"], "max_price": g["max_price"]})
+            new_matches.append({**lst, "game": g["name"], "max_price": g["max_price"], "usual": usual})
             print(f"    match: €{lst['price']:.2f} [cat {lst.get('category')}] {lst['title'][:60]}")
             seen.add(lst["id"])
         print(f"  {g['name']} (≤ €{g['max_price']:.0f}): {len(listings)} listings checked")
@@ -391,7 +420,7 @@ def main() -> int:
         print(summary)
         for m in new_matches:
             print(f"  €{m['price']:.2f}  {m['title']}  {m['url']}")
-    elif new_matches or SEND_EMPTY_SUMMARY:
+    elif new_matches or (SEND_EMPTY_SUMMARY and amsterdam_hour() >= EMPTY_SUMMARY_FROM_HOUR):
         post_to_discord(webhook, new_matches, summary)
 
     if not dry_run:
