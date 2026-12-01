@@ -26,6 +26,7 @@ import re
 import statistics
 import sys
 import time
+from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -51,10 +52,13 @@ MIN_PRICE = 2.0             # ignore €0.01/€1 placeholder prices (free listi
 # Marktplaats ignores the category when there's no search term, so browse the newest listings
 # with broad terms instead (each returns the newest 100 matches in the board game categories).
 SCAN_QUERIES = ["bordspel", "spel", "kaartspel"]
+SCAN_PAGE_SIZE = 100
+SCAN_MAX_PAGES = 6          # per query; stops earlier once a page has nothing new
 MAX_PRICE_LOOKUPS = 25      # max extra searches per run to learn usual prices
 PRICE_CACHE_DAYS = 7        # reuse a learned usual price for this long
 RANKS_REFRESH_DAYS = 7      # refresh the BGG top list weekly
-SEEN_KEEP_DAYS = 45
+SEEN_KEEP_DAYS = 21         # every judged listing (so the next run can stop paging early)
+MATCHED_KEEP_DAYS = 60      # recognised games/collections, so they never alert twice
 
 LOTS_ENABLED = True         # also alert on cheap collections ("partij bordspellen")
 LOT_WORDS = {"partij", "verzameling", "kavel", "collectie", "pakket", "lot", "bundel"}
@@ -447,19 +451,34 @@ def main() -> int:
             time.sleep(1.5)
         print(f"Deep scan: searched {attempts} top games by name.")
     else:
+        # Page back through the newest ads until a page holds nothing we judged before.
+        # Paid "dagtopper" ads sit on top every day, so the first page alone mostly repeats.
         for q in SCAN_QUERIES:
-            attempts += 1
-            try:
-                listings += watch.search_marktplaats(q, session, limit=100, verbose=False)
-            except (requests.RequestException, ValueError) as e:
-                print(f"  ! '{q}': {e}")
-                failed += 1
-            time.sleep(2)
+            pages = 0
+            for page in range(SCAN_MAX_PAGES):
+                attempts += 1
+                try:
+                    found_ads = watch.search_marktplaats(
+                        q, session, limit=SCAN_PAGE_SIZE, offset=page * SCAN_PAGE_SIZE, verbose=False
+                    )
+                except (requests.RequestException, ValueError) as e:
+                    print(f"  ! '{q}' page {page + 1}: {e}")
+                    failed += 1
+                    break
+                pages += 1
+                listings += found_ads
+                time.sleep(2)
+                organic = [a for a in found_ads if not a.get("promoted")]
+                if not organic or all(a["id"] in seen for a in organic):
+                    break
+            print(f"  '{q}': {pages} page(s)")
     if failed == attempts:
         print("Could not read any Marktplaats listings.", file=sys.stderr)
         return 1
     listings = list({l["id"]: l for l in listings}.values())
-    print(f"Scanned {len(listings)} newest listings.")
+    n_promoted = sum(1 for l in listings if l.get("promoted"))
+    types = Counter(l["price_type"] for l in listings)
+    print(f"Scanned {len(listings)} listings ({n_promoted} paid/promoted); price types {dict(types)}.")
 
     budget = [max_lookups]
     deals, n_matched, n_new = [], 0, 0
@@ -469,6 +488,7 @@ def main() -> int:
         prev = seen.get(lst["id"])
         if prev and price >= prev[0]:
             continue  # already judged at this price (re-judged if the price drops)
+        seen[lst["id"]] = [price, now]  # looked at; overwritten with a "matched" flag below
         if watch.is_excluded(title) or lst["price_type"] not in {"FIXED", "FREE"}:
             continue
         if price < MIN_PRICE and lst["price_type"] != "FREE":
@@ -486,7 +506,7 @@ def main() -> int:
         if found and not not_the_game(title) and found[0]["id"] not in ignore_ids:
             if is_incomplete(full_text):
                 print(f"       incomplete/damaged, skipped | {title[:60]}")
-                seen[lst["id"]] = [price, now]
+                seen[lst["id"]] = [price, now, 1]
                 continue
             game, alias = found
             n_matched += 1
@@ -501,23 +521,25 @@ def main() -> int:
             print(f"  {'DEAL' if ok else '    '} €{price:.2f} vs {usual} | #{game['rank']} {game['name']} | {title[:60]}")
             if ok:
                 deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n})
-            seen[lst["id"]] = [price, now]
+            seen[lst["id"]] = [price, now, 1]
         elif LOTS_ENABLED and is_lot(title) and price <= LOT_MAX_PRICE:
             contents = games_in(full_text, aliases, by_word)
             names = ", ".join(g["name"] for g in contents[:6]) or "?"
             print(f"  LOT  €{price:.2f} | {title[:60]} | desc {len(lst.get('description', ''))} chars | {names}")
             deals.append({**lst, "kind": "lot", "contents": contents})
-            seen[lst["id"]] = [price, now]
+            seen[lst["id"]] = [price, now, 1]
 
-    print(f"{n_new} judged (new, fixed-price; the rest were already judged or had no usable price). "
+    print(f"{n_new} new fixed-price/free listings judged (the rest were judged before, bids, or excluded). "
           f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
           f"{max_lookups - budget[0]} price lookups.")
 
     if deals and not dry_run:
         post_deals(webhook, deals)
     if not dry_run:
-        cutoff = now - SEEN_KEEP_DAYS * 86400
-        save_json(SEEN_FILE, {k: v for k, v in seen.items() if v[1] >= cutoff})
+        def keep(v):
+            days = MATCHED_KEEP_DAYS if len(v) > 2 else SEEN_KEEP_DAYS
+            return v[1] >= now - days * 86400
+        save_json(SEEN_FILE, {k: v for k, v in seen.items() if keep(v)})
         save_json(PRICE_CACHE_FILE, cache)
     return 0
 

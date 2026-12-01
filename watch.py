@@ -248,6 +248,8 @@ def search_marktplaats(
                 "city": (lst.get("location") or {}).get("cityName") or "",
                 "date": lst.get("date") or "",
                 "category": cat,
+                # Paid "dagtopper"/"topadvertentie" ads are bumped back to the top every day.
+                "promoted": (lst.get("priorityProduct") or "NONE") != "NONE",
                 "description": lst.get("description") or "",
                 "image": ((lst.get("pictures") or [{}])[0] or {}).get("largeUrl")
                 or ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
