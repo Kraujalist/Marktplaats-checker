@@ -49,6 +49,10 @@ MIN_COMPARABLES = 3         # need this many other ads to know the "usual" price
 FALLBACK_RANK = 300         # with too few other ads: only top-300 games...
 FALLBACK_MAX_PRICE = 10.0   # ...at €10 or less
 MIN_PRICE = 2.0             # ignore €0.01/€1 placeholder prices (free listings still count)
+# Auctions with a starting bid ("bieden vanaf €X") count too: you can bid that amount right away.
+# Auctions without an amount are skipped. Usual prices come from fixed-price ads only.
+BID_TYPES = {"MIN_BID", "BID_FROM"}
+JUDGED_TYPES = {"FIXED", "FREE"} | BID_TYPES
 # Marktplaats ignores the category when there's no search term, so browse the newest listings
 # with broad terms instead (each returns the newest 100 matches in the board game categories).
 SCAN_QUERIES = ["bordspel", "spel", "kaartspel"]
@@ -365,7 +369,12 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
 
     embeds = []
     for d in deals:
-        price = "**Gratis**" if d["price"] == 0 else f"**€{d['price']:.2f}**"
+        if d["price"] == 0:
+            price = "**Gratis**"
+        elif d.get("price_type") in BID_TYPES:
+            price = f"**bids from €{d['price']:.2f}**"
+        else:
+            price = f"**€{d['price']:.2f}**"
         lines = []
         if d["kind"] == "game":
             g = d["game"]
@@ -489,7 +498,7 @@ def main() -> int:
         if prev and price >= prev[0]:
             continue  # already judged at this price (re-judged if the price drops)
         seen[lst["id"]] = [price, now]  # looked at; overwritten with a "matched" flag below
-        if watch.is_excluded(title) or lst["price_type"] not in {"FIXED", "FREE"}:
+        if watch.is_excluded(title) or lst["price_type"] not in JUDGED_TYPES:
             continue
         if price < MIN_PRICE and lst["price_type"] != "FREE":
             continue
@@ -518,7 +527,8 @@ def main() -> int:
             else:
                 ok = game["rank"] <= FALLBACK_RANK and price <= FALLBACK_MAX_PRICE
             usual = f"~€{median:.0f} ({n} ads)" if median else "unknown"
-            print(f"  {'DEAL' if ok else '    '} €{price:.2f} vs {usual} | #{game['rank']} {game['name']} | {title[:60]}")
+            bid = " bid" if lst["price_type"] in BID_TYPES else ""
+            print(f"  {'DEAL' if ok else '    '} €{price:.2f}{bid} vs {usual} | #{game['rank']} {game['name']} | {title[:60]}")
             if ok:
                 deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n})
             seen[lst["id"]] = [price, now, 1]
@@ -529,7 +539,7 @@ def main() -> int:
             deals.append({**lst, "kind": "lot", "contents": contents})
             seen[lst["id"]] = [price, now, 1]
 
-    print(f"{n_new} new fixed-price/free listings judged (the rest were judged before, bids, or excluded). "
+    print(f"{n_new} new listings judged (the rest were judged before, had no price, or were excluded). "
           f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
           f"{max_lookups - budget[0]} price lookups.")
 
