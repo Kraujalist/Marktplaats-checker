@@ -64,7 +64,7 @@ RANKS_REFRESH_DAYS = 7      # refresh the BGG top list weekly
 SEEN_KEEP_DAYS = 21         # every judged listing (so the next run can stop paging early)
 MATCHED_KEEP_DAYS = 60      # recognised games/collections, so they never alert twice
 
-LOTS_ENABLED = True         # also alert on cheap collections ("partij bordspellen")
+LOTS_ENABLED = True         # also alert on cheap collections that name a top game
 LOT_WORDS = {"partij", "verzameling", "kavel", "collectie", "pakket", "lot", "bundel"}
 LOT_MAX_PRICE = 60.0
 
@@ -534,8 +534,11 @@ def main() -> int:
             seen[lst["id"]] = [price, now, 1]
         elif LOTS_ENABLED and is_lot(title) and price <= LOT_MAX_PRICE:
             contents = games_in(full_text, aliases, by_word)
-            names = ", ".join(g["name"] for g in contents[:6]) or "?"
-            print(f"  LOT  €{price:.2f} | {title[:60]} | desc {len(lst.get('description', ''))} chars | {names}")
+            if not contents:
+                print(f"       collection without a top-{TOP_N} game, skipped | {title[:60]}")
+                continue
+            names = ", ".join(g["name"] for g in contents[:6])
+            print(f"  LOT  €{price:.2f} | {title[:60]} | {names}")
             deals.append({**lst, "kind": "lot", "contents": contents})
             seen[lst["id"]] = [price, now, 1]
 
