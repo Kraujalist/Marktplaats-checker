@@ -101,6 +101,12 @@
 "name": "Patchwork",
 "t": 1795984080
 },
+"164153": {
+"median": 89.95,
+"n": 1,
+"name": "Star Wars: Imperial Assault",
+"t": 1796190321
+},
 "164928": {
 "median": 32.5,
 "n": 2,
@@ -190,6 +196,12 @@
 "n": 2,
 "name": "Yokohama",
 "t": 1795984080
+},
+"199042": {
+"median": 14.5,
+"n": 2,
+"name": "Harry Potter: Hogwarts Battle",
+"t": 1796190323
 },
 "199792": {
 "median": 85.42,
@@ -502,6 +514,12 @@
 "n": 5,
 "name": "Forest Shuffle",
 "t": 1795984080
+},
+"40628": {
+"median": 32.5,
+"n": 1,
+"name": "Finca",
+"t": 1796190318
 },
 "410201": {
 "median": 38.75,
