@@ -83,6 +83,12 @@
 "name": "Ticket to Ride: Europe",
 "t": 1795966833
 },
+"153938": {
+"median": 18.744999999999997,
+"n": 8,
+"name": "Camel Up",
+"t": 1796393067
+},
 "156009": {
 "median": 10.0,
 "n": 9,
@@ -233,6 +239,12 @@
 "name": "Harry Potter: Hogwarts Battle",
 "t": 1796190323
 },
+"199478": {
+"median": 25.0,
+"n": 3,
+"name": "Flamme Rouge",
+"t": 1796393064
+},
 "199792": {
 "median": 85.42,
 "n": 18,
@@ -292,6 +304,12 @@
 "n": 2,
 "name": "Photosynthesis",
 "t": 1796214063
+},
+"224037": {
+"median": 18.5,
+"n": 2,
+"name": "Codenames: Duet",
+"t": 1796393076
 },
 "225694": {
 "median": 20.0,
@@ -383,6 +401,12 @@
 "name": "Power Grid",
 "t": 1795984079
 },
+"266524": {
+"median": 15.0,
+"n": 1,
+"name": "Parks",
+"t": 1796393069
+},
 "271055": {
 "median": 70.0,
 "n": 3,
@@ -442,6 +466,12 @@
 "n": 1,
 "name": "Gloomhaven: Jaws of the Lion",
 "t": 1795984079
+},
+"294484": {
+"median": 22.0,
+"n": 1,
+"name": "Unmatched: Cobble & Fog",
+"t": 1796393071
 },
 "2955": {
 "median": 30.0,
@@ -622,6 +652,12 @@
 "n": 6,
 "name": "Dominion",
 "t": 1795984080
+},
+"363307": {
+"median": 20.0,
+"n": 1,
+"name": "Evergreen",
+"t": 1796393074
 },
 "364073": {
 "median": 17.0,
