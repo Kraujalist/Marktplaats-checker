@@ -77,6 +77,12 @@
 "name": "Eldritch Horror",
 "t": 1795984079
 },
+"146508": {
+"median": 24.5,
+"n": 5,
+"name": "T.I.M.E Stories",
+"t": 1796479450
+},
 "14996": {
 "median": 24.99,
 "n": 13,
@@ -154,6 +160,12 @@
 "n": 6,
 "name": "Gloomhaven",
 "t": 1795984079
+},
+"177639": {
+"median": null,
+"n": 0,
+"name": "Raptor",
+"t": 1796479448
 },
 "178900": {
 "median": 11.25,
@@ -388,6 +400,12 @@
 "n": 5,
 "name": "Sleeping Gods",
 "t": 1795984079
+},
+"262543": {
+"median": 15.0,
+"n": 1,
+"name": "Wavelength",
+"t": 1796479440
 },
 "264220": {
 "median": 80.0,
@@ -635,6 +653,12 @@
 "name": "Earth",
 "t": 1795983659
 },
+"350933": {
+"median": 35.0,
+"n": 1,
+"name": "The Guild of Merchant Explorers",
+"t": 1796479443
+},
 "356080": {
 "median": 460.0,
 "n": 1,
@@ -755,6 +779,12 @@
 "name": "Hot Streak",
 "t": 1796306658
 },
+"447243": {
+"median": 11.0,
+"n": 2,
+"name": "Duel for Cardia",
+"t": 1796479453
+},
 "50": {
 "median": 7.5,
 "n": 9,
@@ -784,6 +814,12 @@
 "n": 6,
 "name": "Alhambra",
 "t": 1796285073
+},
+"6472": {
+"median": 20.0,
+"n": 3,
+"name": "A Game of Thrones",
+"t": 1796479446
 },
 "68448": {
 "median": 17.0,
