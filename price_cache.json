@@ -335,6 +335,12 @@
 "name": "Magic Maze",
 "t": 1796328274
 },
+"21348": {
+"median": null,
+"n": 0,
+"name": "Ticket to Ride: Märklin",
+"t": 1796587451
+},
 "218417": {
 "median": 40.0,
 "n": 1,
@@ -430,6 +436,12 @@
 "n": 5,
 "name": "Sleeping Gods",
 "t": 1795984079
+},
+"25613": {
+"median": 40.0,
+"n": 1,
+"name": "Through the Ages: A Story of Civilization",
+"t": 1796587444
 },
 "256570": {
 "median": 17.5,
@@ -634,6 +646,12 @@
 "n": 2,
 "name": "Witchstone",
 "t": 1796328279
+},
+"318977": {
+"median": 26.95,
+"n": 11,
+"name": "MicroMacro: Crime City",
+"t": 1796587447
 },
 "322708": {
 "median": 107.5,
@@ -881,6 +899,12 @@
 "name": "King of Tokyo",
 "t": 1796576660
 },
+"71": {
+"median": 35.0,
+"n": 6,
+"name": "Civilization",
+"t": 1796587442
+},
 "73439": {
 "median": 25.0,
 "n": 1,
@@ -898,6 +922,12 @@
 "n": 11,
 "name": "Ticket to Ride",
 "t": 1795966845
+},
+"9609": {
+"median": null,
+"n": 0,
+"name": "War of the Ring",
+"t": 1796587449
 },
 "96848": {
 "median": 50.0,
