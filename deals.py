@@ -493,6 +493,15 @@ def main() -> int:
 
     if os.environ.get("TEST_LOTS") == "1":
         ads = watch.search_marktplaats("partij bordspellen", session, limit=10, verbose=False)
+        if os.environ.get("TEST_DEBUG") != "0":  # temporary: show how the page holds the description
+            a = ads[1]
+            page = session.get(a["url"], timeout=30, headers={"Accept": "text/html"}).text
+            print("page", len(page), "chars; 'description' x", page.count("description"))
+            key = a["description"][20:45]
+            for m in list(re.finditer(re.escape(key), page))[:4]:
+                print("AT", m.start(), repr(page[max(0, m.start() - 250): m.start() + 150]))
+            for m in list(re.finditer(r"[Dd]escription", page))[:12]:
+                print("D", m.start(), repr(page[max(0, m.start() - 60): m.start() + 60]))
         for a in ads[:8]:
             desc, how = full_description(a, session)
             names = ", ".join(g["name"] for g in games_in(f"{a['title']} {desc}", aliases, by_word)) or "-"
