@@ -52,7 +52,7 @@ MIN_COMPARABLES = 3         # need this many other ads to know the "usual" price
 MSRP_RATIO = 0.5            # deal = at most 50% of the list price
 MSRP_URL = "https://www.tabletopfinder.eu/en/boardgame/search"
 MSRP_CACHE_DAYS = 30
-MAX_MSRP_LOOKUPS = 15       # per run
+MAX_MSRP_LOOKUPS = 0        # per run; 0 = off (TableTopFinder blocks automated requests)
 MSRP_MAX_DISCOUNT = 60      # ignore discount badges above this (bad data)
 FALLBACK_RANK = 300         # ...and without a list price either: only top-300 games...
 FALLBACK_MAX_PRICE = 10.0   # ...at €10 or less
