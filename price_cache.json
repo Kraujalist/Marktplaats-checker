@@ -323,6 +323,12 @@
 "name": "Everdell",
 "t": 1796673874
 },
+"200147": {
+"median": 30.0,
+"n": 1,
+"name": "Kanagawa",
+"t": 1796858331
+},
 "201808": {
 "median": 64.99,
 "n": 1,
@@ -461,6 +467,12 @@
 "name": "Reef",
 "t": 1796214058
 },
+"245934": {
+"median": 30.0,
+"n": 1,
+"name": "Carpe Diem",
+"t": 1796858324
+},
 "246900": {
 "median": 249.99,
 "n": 1,
@@ -545,6 +557,12 @@
 "name": "Dwellings of Eldervale",
 "t": 1795984080
 },
+"271518": {
+"median": 26.25,
+"n": 4,
+"name": "Disney Villainous: Wicked to the Core",
+"t": 1796858329
+},
 "274960": {
 "median": 9.5,
 "n": 11,
@@ -555,7 +573,7 @@
 "median": 36.25,
 "n": 4,
 "name": "Maracaibo",
-"t": 1795966838
+"t": 1796858343
 },
 "277659": {
 "median": 32.0,
@@ -869,6 +887,12 @@
 "name": "Splendor Duel",
 "t": 1795984080
 },
+"365717": {
+"median": null,
+"n": 0,
+"name": "Clank!: Catacombs",
+"t": 1796858338
+},
 "366161": {
 "median": 25.0,
 "n": 1,
@@ -959,6 +983,12 @@
 "name": "The Lord of the Rings: Fate of the Fellowship",
 "t": 1796652263
 },
+"438402": {
+"median": 15.0,
+"n": 1,
+"name": "Forest Shuffle: Dartmoor",
+"t": 1796858345
+},
 "446497": {
 "median": null,
 "n": 0,
@@ -970,6 +1000,12 @@
 "n": 2,
 "name": "Duel for Cardia",
 "t": 1796479453
+},
+"448271": {
+"median": 12.5,
+"n": 1,
+"name": "The Lord of the Rings: The Two Towers – Trick-Taking Game",
+"t": 1796858352
 },
 "50": {
 "median": 7.5,
