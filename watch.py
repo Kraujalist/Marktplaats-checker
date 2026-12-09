@@ -250,7 +250,10 @@ def search_marktplaats(
                 "category": cat,
                 # Paid "dagtopper"/"topadvertentie" ads are bumped back to the top every day.
                 "promoted": (lst.get("priorityProduct") or "NONE") != "NONE",
-                "description": lst.get("description") or "",
+                # categorySpecificDescription is often ~50 characters longer than description.
+                "description": max(
+                    [lst.get("description") or "", lst.get("categorySpecificDescription") or ""], key=len
+                ).rstrip(".").rstrip(),
                 "image": ((lst.get("pictures") or [{}])[0] or {}).get("largeUrl")
                 or ((lst.get("pictures") or [{}])[0] or {}).get("mediumUrl")
                 or (lst.get("imageUrls") or [None])[0],

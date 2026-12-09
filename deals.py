@@ -19,6 +19,7 @@ Environment variables:
 from __future__ import annotations
 
 import csv
+import html
 import io
 import json
 import os
@@ -104,7 +105,15 @@ czech cge devir geronimo intrafin plan b next move hans im gluck haba
 retail kickstarter ks all collector collectors originele original origineel
 ned houten hout wooden kolonisten nieuwstaat gloednieuw gratis adv
 1st 2nd 3rd 4th 5th first second third fourth fifth eerste tweede derde vierde vijfde
+verpakking gesloten geseald verzegeld plastic leuk leuke alles kado kerstcadeau prachtig prachtige
+spannend groot set bord kennerspel winnaar winner spiel des jahres award waar zit muziek muziekspel ultieme
 """.split())
+
+# Dutch titles of games whose BGG name is English ("Ticket to Ride Europa").
+SYNONYMS = {
+    "europa": "europe", "pandemie": "pandemic", "hoogspanning": "power grid",
+    "bourgondie": "burgundy", "kastelen": "castles",
+}
 
 # Skip "deals" whose title or description says the game is incomplete or damaged
 # (unless negated nearby, e.g. "er ontbreekt niets").
@@ -139,6 +148,20 @@ def load_json(path: Path, default):
 
 def save_json(path: Path, data) -> None:
     path.write_text(json.dumps(data, indent=0, sort_keys=True, ensure_ascii=False))
+
+
+def norm(text: str) -> str:
+    """watch.normalize plus Dutch-to-English game-name words."""
+    out = []
+    for w in watch.normalize(text).split():
+        out += SYNONYMS.get(w, w).split()
+    return " ".join(out)
+
+
+def title_has(name: str, title: str) -> bool:
+    """All significant words of the game name appear in the listing title."""
+    words = set(norm(title).split())
+    return all(w in words for w in watch.key_words(name))
 
 
 # ------------------------------------------------------------------ BGG top list
@@ -243,7 +266,7 @@ def build_index(games: list[dict]) -> tuple[dict, dict]:
 
 def identify(title: str, aliases: dict, by_word: dict) -> tuple[dict, str] | None:
     """Most specific top game whose every keyword appears in the listing title."""
-    words = set(watch.normalize(title).split())
+    words = set(norm(title).split())
     candidates = {k for w in words for k in by_word.get(w, [])}
     hits = [k for k in candidates if set(k) <= words]
     if not hits:
@@ -270,12 +293,12 @@ def is_ignored(title: str, names: list[str]) -> bool:
 
 
 def is_lot(title: str) -> bool:
-    words = set(watch.normalize(title).split())
+    words = set(norm(title).split())
     return bool(words & LOT_WORDS)
 
 
 def not_the_game(title: str) -> bool:
-    words = set(watch.normalize(title).split())
+    words = set(norm(title).split())
     if words & PARTS_WORDS:
         return True
     if words & EXTRA_WORDS or any(w.startswith(("uitbreiding", "expansion", "promo")) for w in words):
@@ -285,23 +308,23 @@ def not_the_game(title: str) -> bool:
 
 def extra_words(title: str, alias: str) -> set[str]:
     """Title words that are neither the game's name nor filler (bundled extras ignored)."""
-    words = watch.normalize(title.split("+", 1)[0]).split()
+    words = norm(title.split("+", 1)[0]).split()
     for i, w in enumerate(words):
         if w in BUNDLE_WORDS:
             words = words[:i]
             break
-    name = set(watch.normalize(alias).split())
+    name = set(norm(alias).split())
     return {w for w in words if w not in name and w not in FILLER_WORDS and not w.isdigit() and len(w) > 2}
 
 
 def is_spinoff(title: str, alias: str) -> bool:
     """Title has a spin-off word that isn't part of the matched game's own name."""
-    extra = set(watch.normalize(title).split()) & SPINOFF_WORDS
-    return bool(extra - set(watch.normalize(alias).split()))
+    extra = set(norm(title).split()) & SPINOFF_WORDS
+    return bool(extra - set(norm(alias).split()))
 
 
 def is_incomplete(text: str) -> bool:
-    words = watch.normalize(text).split()
+    words = norm(text).split()
     for i, w in enumerate(words):
         if w not in INCOMPLETE_WORDS:
             continue
@@ -314,12 +337,41 @@ def is_incomplete(text: str) -> bool:
 
 def games_in(text: str, aliases: dict, by_word: dict) -> list[dict]:
     """All top games named in a text (most specific name wins), best-ranked first."""
-    words = set(watch.normalize(text).split())
+    words = set(norm(text).split())
     candidates = {k for w in words for k in by_word.get(w, [])}
     hits = [k for k in candidates if set(k) <= words]
     hits = [k for k in hits if not any(set(k) < set(o) for o in hits)]
     found = {aliases[k][0]["id"]: aliases[k][0] for k in hits}
     return sorted(found.values(), key=lambda g: g["rank"])
+
+
+def full_description(lst: dict, session) -> tuple[str, str]:
+    """The ad's whole description from its own page (search results cut it at ~250 characters).
+    Returns (text, how it was found); falls back to the short description."""
+    short = lst.get("description", "")
+    try:
+        r = session.get(lst["url"], timeout=30, headers={"Accept": "text/html"})
+        r.raise_for_status()
+        page = r.text
+    except requests.RequestException:
+        return short, "short (page failed)"
+    found: list[tuple[str, str]] = []
+    m = re.search(r'<div[^>]*class="[^"]*Description-description[^"]*"[^>]*>(.*?)</div>', page, re.S)
+    if m:
+        found.append((m.group(1), "html"))
+    for m in re.finditer(r'"description"\s*:\s*"((?:[^"\\]|\\.)*)"', page):
+        try:
+            found.append((json.loads(f'"{m.group(1)}"'), "json"))
+        except ValueError:
+            pass
+    # Keep only text that is this ad's description (it starts like the short one).
+    start = norm(short)[:40]
+    best, how = short, "short"
+    for raw, kind in found:
+        text = html.unescape(re.sub(r"<[^>]+>", " ", raw)).strip()
+        if len(text) > len(best) and (not start or norm(text).startswith(start)):
+            best, how = text, kind
+    return best, how
 
 
 PREFETCHED: dict[str, list[dict]] = {}  # game id -> search results already fetched (deep scan)
@@ -344,7 +396,7 @@ def usual_price(game: dict, alias: str, session, cache: dict, budget: list[int])
         a["price"] for a in ads
         if a["price_type"] == "FIXED"
         and a["price"] >= MIN_PRICE
-        and watch.title_matches(alias, a["title"])
+        and title_has(alias, a["title"])
         and not watch.is_excluded(a["title"])
         and not not_the_game(a["title"])
         and not is_lot(a["title"])
@@ -438,6 +490,15 @@ def main() -> int:
     cache: dict = load_json(PRICE_CACHE_FILE, {})
     session = requests.Session()
     session.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
+
+    if os.environ.get("TEST_LOTS") == "1":
+        ads = watch.search_marktplaats("partij bordspellen", session, limit=10, verbose=False)
+        for a in ads[:8]:
+            desc, how = full_description(a, session)
+            names = ", ".join(g["name"] for g in games_in(f"{a['title']} {desc}", aliases, by_word)) or "-"
+            print(f"  {len(a['description']):4d} -> {len(desc):4d} chars ({how}) | {a['title'][:50]} | {names}")
+            time.sleep(1)
+        return 0
 
     max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
     deep_games = int(os.environ.get("DEEP_GAMES") or 0)
@@ -533,7 +594,9 @@ def main() -> int:
                 deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n})
             seen[lst["id"]] = [price, now, 1]
         elif LOTS_ENABLED and is_lot(title) and price <= LOT_MAX_PRICE:
-            contents = games_in(full_text, aliases, by_word)
+            desc, _ = full_description(lst, session)
+            time.sleep(1)
+            contents = games_in(f"{title} {desc}", aliases, by_word)
             if not contents:
                 print(f"       collection without a top-{TOP_N} game, skipped | {title[:60]}")
                 continue

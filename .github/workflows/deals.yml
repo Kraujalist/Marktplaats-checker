@@ -16,6 +16,10 @@ on:
         description: "One-off deep scan of older listings (slower, more alerts)"
         type: boolean
         default: false
+      test_lots:
+        description: "Only test reading full descriptions of collection ads (changes nothing)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -46,10 +50,11 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
           DEEP_GAMES: ${{ inputs.deep_scan && '400' || '' }}
           MAX_LOOKUPS: ${{ inputs.deep_scan && '400' || '' }}
+          TEST_LOTS: ${{ inputs.test_lots && '1' || '' }}
         run: python deals.py
 
       - name: Save state
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !inputs.test_lots }}
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
