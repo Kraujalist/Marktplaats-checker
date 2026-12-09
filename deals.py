@@ -106,7 +106,7 @@ retail kickstarter ks all collector collectors originele original origineel
 ned houten hout wooden kolonisten nieuwstaat gloednieuw gratis adv
 1st 2nd 3rd 4th 5th first second third fourth fifth eerste tweede derde vierde vijfde
 verpakking gesloten geseald verzegeld plastic leuk leuke alles kado kerstcadeau prachtig prachtige
-spannend groot set bord kennerspel winnaar winner spiel des jahres award waar zit muziek muziekspel ultieme
+spannend groot set bord kennerspel winnaar winner spiel des jahres award waar zit muziek muziekspel ultieme colonisten klassiek klassieke alea
 """.split())
 
 # Dutch titles of games whose BGG name is English ("Ticket to Ride Europa").
