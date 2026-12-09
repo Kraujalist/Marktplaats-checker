@@ -48,8 +48,10 @@ RANKS_URL = "https://raw.githubusercontent.com/beefsack/bgg-ranking-historicals/
 TOP_N = 1000                # only games in BGG's top N
 DEAL_RATIO = 0.6            # deal = at most 60% of the usual Marktplaats price (40% off)
 MIN_COMPARABLES = 3         # need this many other ads to know the "usual" price
-# With too few other ads: compare with the lowest new price in shops (BoardGamePrices API)...
-SHOP_RATIO = 0.5            # deal = at most 50% of the lowest shop price
+# With too few other ads: compare with the usual new price in shops (BoardGamePrices API)...
+SHOP_RATIO = 0.5            # deal = at most 50% of the usual new price in shops
+SHOP_LANGS = {"NL", "GB", "DE"}  # editions a Dutch buyer would compare with
+SHOP_MIN_OFFERS = 3         # need this many in-stock shop offers
 SHOP_API_URL = "https://boardgameprices.co.uk/api/info"
 SHOP_API_SITENAME = "https://github.com/Kraujalist/Marktplaats-checker"
 SHOP_CACHE_DAYS = 30        # the API asks for at least 1 hour
@@ -382,8 +384,8 @@ def full_description(lst: dict, session) -> tuple[str, str]:
 
 
 def shop_price(game: dict, session, cache: dict, budget: list[int]) -> tuple[float | None, str | None]:
-    """Lowest new price in shops (product price, in stock if any) from BoardGamePrices' API,
-    by BGG id. Only looked up when needed, and remembered for a month."""
+    """Usual new price in shops: median in-stock product price of the Dutch, English and German
+    editions, from BoardGamePrices' API by BGG id. Looked up only when needed, kept for a month."""
     entry = cache.get(game["id"])
     if entry and time.time() - entry["t"] < SHOP_CACHE_DAYS * 86400:
         return entry["price"], entry["url"]
@@ -400,19 +402,26 @@ def shop_price(game: dict, session, cache: dict, budget: list[int]) -> tuple[flo
         return None, None
     finally:
         time.sleep(2)
-    offers = []
+    amounts, url, url_offers = [], None, -1
     for item in items:
+        langs = set((item.get("versions") or {}).get("lang") or [])
+        if not langs & SHOP_LANGS:
+            continue
+        found = []
         for o in item.get("prices") or []:
-            amount = o.get("product") or o.get("price")
             try:
-                amount = float(amount)
+                amount = float(o.get("product") or o.get("price") or 0)
             except (TypeError, ValueError):
                 continue
-            if amount > 0:
-                offers.append((o.get("stock") == "Y", amount, item.get("url")))
-    in_stock = [o for o in offers if o[0]] or offers
-    best = min(in_stock, key=lambda o: o[1]) if in_stock else None
-    price, url = (round(best[1], 2), best[2]) if best else (None, None)
+            if o.get("stock") == "Y" and amount > 0:
+                found.append(amount)
+        amounts += found
+        rank = len(found) + (1000 if "NL" in langs and found else 0)  # link the Dutch edition if sold
+        if rank > url_offers:
+            url, url_offers = item.get("url"), rank
+    price = round(statistics.median(amounts), 2) if len(amounts) >= SHOP_MIN_OFFERS else None
+    if price is None:
+        url = None
     cache[game["id"]] = {"price": price, "url": url, "t": int(time.time()), "name": game["name"]}
     return price, url
 
@@ -476,7 +485,7 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
             if d.get("shop"):
                 pct = round(100 * (1 - d["price"] / d["shop"]))
                 src = f"[BoardGamePrices]({d['shop_url']})" if d.get("shop_url") else "BoardGamePrices"
-                lines.append(f"{price} · new in shops from €{d['shop']:.0f} ({src}) · **−{pct}%**")
+                lines.append(f"{price} · usually ~€{d['shop']:.0f} new in shops ({src}) · **−{pct}%**")
                 color = watch.COLOR_GREAT if pct >= 70 else watch.COLOR_GOOD
             elif d.get("median"):
                 pct = round(100 * (1 - d["price"] / d["median"]))
@@ -556,14 +565,6 @@ def main() -> int:
                 print(f"  (not in top {TOP_N}: {name})")
                 continue
             print(f"  shop price {name}: {shop_price(g, session, test_cache, test_budget)}")
-            if os.environ.get("TEST_SHOP_DEBUG", "1") == "1":  # temporary
-                r = session.get(SHOP_API_URL, params={"eid": g["id"], "currency": "EUR", "destination": "NL",
-                                "sort": "CHEAP2", "sitename": SHOP_API_SITENAME}, timeout=30)
-                for it in r.json().get("items") or []:
-                    ps = sorted(float(o.get("product") or 0) for o in it.get("prices") or [] if o.get("stock") == "Y")
-                    print(f"     item {it.get('id')} {it.get('name')!r} ext={it.get('external_id')} {it.get('versions')} "
-                          f"in-stock {len(ps)}: {ps[:8]}")
-                time.sleep(2)
         return 0
 
     max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
@@ -660,7 +661,7 @@ def main() -> int:
                     ok = game["rank"] <= FALLBACK_RANK and price <= FALLBACK_MAX_PRICE
             usual = f"~€{median:.0f} ({n} ads)" if median else "unknown"
             if shop:
-                usual += f", shops from €{shop:.0f}"
+                usual += f", new ~€{shop:.0f}"
             bid = " bid" if lst["price_type"] in BID_TYPES else ""
             print(f"  {'DEAL' if ok else '    '} €{price:.2f}{bid} vs {usual} | #{game['rank']} {game['name']} | {title[:60]}")
             if ok:
