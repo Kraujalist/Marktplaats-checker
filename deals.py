@@ -556,6 +556,14 @@ def main() -> int:
                 print(f"  (not in top {TOP_N}: {name})")
                 continue
             print(f"  shop price {name}: {shop_price(g, session, test_cache, test_budget)}")
+            if os.environ.get("TEST_SHOP_DEBUG", "1") == "1":  # temporary
+                r = session.get(SHOP_API_URL, params={"eid": g["id"], "currency": "EUR", "destination": "NL",
+                                "sort": "CHEAP2", "sitename": SHOP_API_SITENAME}, timeout=30)
+                for it in r.json().get("items") or []:
+                    ps = sorted(float(o.get("product") or 0) for o in it.get("prices") or [] if o.get("stock") == "Y")
+                    print(f"     item {it.get('id')} {it.get('name')!r} ext={it.get('external_id')} {it.get('versions')} "
+                          f"in-stock {len(ps)}: {ps[:8]}")
+                time.sleep(2)
         return 0
 
     max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
