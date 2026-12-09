@@ -57,7 +57,7 @@ SHOP_API_SITENAME = "https://github.com/Kraujalist/Marktplaats-checker"
 SHOP_CACHE_DAYS = 30        # the API asks for at least 1 hour
 MAX_SHOP_LOOKUPS = 15       # per run
 FALLBACK_RANK = 300         # ...and without a shop price either: only top-300 games...
-FALLBACK_MAX_PRICE = 10.0   # ...at €10 or less
+FALLBACK_MAX_PRICE = 16.0   # ...under €16
 MIN_PRICE = 2.0             # ignore €0.01/€1 placeholder prices (free listings still count)
 # Auctions with a starting bid ("bieden vanaf €X") count too: you can bid that amount right away.
 # Auctions without an amount are skipped. Usual prices come from fixed-price ads only.
@@ -658,7 +658,7 @@ def main() -> int:
                 if shop:
                     ok = price <= SHOP_RATIO * shop
                 else:
-                    ok = game["rank"] <= FALLBACK_RANK and price <= FALLBACK_MAX_PRICE
+                    ok = game["rank"] <= FALLBACK_RANK and price < FALLBACK_MAX_PRICE
             usual = f"~€{median:.0f} ({n} ads)" if median else "unknown"
             if shop:
                 usual += f", new ~€{shop:.0f}"
