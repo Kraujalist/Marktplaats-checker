@@ -41,20 +41,20 @@ BGG_TOP_DATE_FILE = HERE / "bgg_top.date"
 SKIP_FILE = HERE / "skip.txt"
 SEEN_FILE = HERE / "deals_seen.json"
 PRICE_CACHE_FILE = HERE / "price_cache.json"
-MSRP_CACHE_FILE = HERE / "msrp_cache.json"
+SHOP_CACHE_FILE = HERE / "shop_price_cache.json"
 RANKS_URL = "https://raw.githubusercontent.com/beefsack/bgg-ranking-historicals/master/{day}.csv"
 
 # ------------------------------------------------------------------ settings
 TOP_N = 1000                # only games in BGG's top N
 DEAL_RATIO = 0.6            # deal = at most 60% of the usual Marktplaats price (40% off)
 MIN_COMPARABLES = 3         # need this many other ads to know the "usual" price
-# With too few other ads: compare with the shop list price from TableTopFinder instead...
-MSRP_RATIO = 0.5            # deal = at most 50% of the list price
-MSRP_URL = "https://www.tabletopfinder.eu/en/boardgame/search"
-MSRP_CACHE_DAYS = 30
-MAX_MSRP_LOOKUPS = 0        # per run; 0 = off (TableTopFinder blocks automated requests)
-MSRP_MAX_DISCOUNT = 60      # ignore discount badges above this (bad data)
-FALLBACK_RANK = 300         # ...and without a list price either: only top-300 games...
+# With too few other ads: compare with the lowest new price in shops (BoardGamePrices API)...
+SHOP_RATIO = 0.5            # deal = at most 50% of the lowest shop price
+SHOP_API_URL = "https://boardgameprices.co.uk/api/info"
+SHOP_API_SITENAME = "https://github.com/Kraujalist/Marktplaats-checker"
+SHOP_CACHE_DAYS = 30        # the API asks for at least 1 hour
+MAX_SHOP_LOOKUPS = 15       # per run
+FALLBACK_RANK = 300         # ...and without a shop price either: only top-300 games...
 FALLBACK_MAX_PRICE = 10.0   # ...at €10 or less
 MIN_PRICE = 2.0             # ignore €0.01/€1 placeholder prices (free listings still count)
 # Auctions with a starting bid ("bieden vanaf €X") count too: you can bid that amount right away.
@@ -381,53 +381,40 @@ def full_description(lst: dict, session) -> tuple[str, str]:
     return best, how
 
 
-def parse_ttf_results(page: str) -> list[dict]:
-    """Result cards on a TableTopFinder search page: title, lowest price, discount badge."""
-    cards = []
-    for m in re.finditer(r'<a[^>]+href="[^"]*/boardgame/(\d+)/[^"]*"[^>]*>(.*?)</a>', page, re.S):
-        inner = m.group(2)
-        h = re.search(r"<h\d[^>]*>(.*?)</h\d>", inner, re.S)
-        if not h:
-            continue
-        title = html.unescape(re.sub(r"<[^>]+>", "", h.group(1))).strip()
-        text = html.unescape(re.sub(r"<[^>]+>", " ", inner))
-        price = re.search(r"€\s*([\d.,]+)", text)
-        disc = re.search(r"-\s*([\d.]+)\s*%", text)
-        cards.append({
-            "id": m.group(1), "title": title,
-            "price": float(price.group(1).replace(",", "")) if price else None,
-            "discount": float(disc.group(1)) if disc else 0.0,
-        })
-    return cards
-
-
-def list_price(game: dict, session, cache: dict, budget: list[int]) -> float | None:
-    """Shop list price (MSRP) from TableTopFinder: lowest price undone by its discount badge.
-    Only looked up when needed, and remembered for a month."""
+def shop_price(game: dict, session, cache: dict, budget: list[int]) -> tuple[float | None, str | None]:
+    """Lowest new price in shops (product price, in stock if any) from BoardGamePrices' API,
+    by BGG id. Only looked up when needed, and remembered for a month."""
     entry = cache.get(game["id"])
-    if entry and time.time() - entry["t"] < MSRP_CACHE_DAYS * 86400:
-        return entry["msrp"]
+    if entry and time.time() - entry["t"] < SHOP_CACHE_DAYS * 86400:
+        return entry["price"], entry["url"]
     if budget[0] <= 0:
-        return None
+        return None, None
     budget[0] -= 1
-    msrp, url = None, None
+    params = {"eid": game["id"], "currency": "EUR", "destination": "NL", "sort": "CHEAP2",
+              "sitename": SHOP_API_SITENAME}
     try:
-        r = session.get(MSRP_URL, params={"query": game["name"]}, timeout=30, headers={"Accept": "text/html"})
+        r = session.get(SHOP_API_URL, params=params, timeout=30)
         r.raise_for_status()
-        cards = parse_ttf_results(r.text)
-    except requests.RequestException:
-        return None
+        items = r.json().get("items") or []
+    except (requests.RequestException, ValueError):
+        return None, None
     finally:
         time.sleep(2)
-    names = {norm(t) for t, _ in alias_names(game["name"]) if t}
-    for c in cards:
-        if norm(c["title"]) in names and c["price"]:
-            if c["discount"] <= MSRP_MAX_DISCOUNT:
-                msrp = round(c["price"] / (1 - c["discount"] / 100), 2)
-                url = f"https://www.tabletopfinder.eu/en/boardgame/{c['id']}"
-            break
-    cache[game["id"]] = {"msrp": msrp, "url": url, "t": int(time.time()), "name": game["name"]}
-    return msrp
+    offers = []
+    for item in items:
+        for o in item.get("prices") or []:
+            amount = o.get("product") or o.get("price")
+            try:
+                amount = float(amount)
+            except (TypeError, ValueError):
+                continue
+            if amount > 0:
+                offers.append((o.get("stock") == "Y", amount, item.get("url")))
+    in_stock = [o for o in offers if o[0]] or offers
+    best = min(in_stock, key=lambda o: o[1]) if in_stock else None
+    price, url = (round(best[1], 2), best[2]) if best else (None, None)
+    cache[game["id"]] = {"price": price, "url": url, "t": int(time.time()), "name": game["name"]}
+    return price, url
 
 
 PREFETCHED: dict[str, list[dict]] = {}  # game id -> search results already fetched (deep scan)
@@ -486,9 +473,10 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
         lines = []
         if d["kind"] == "game":
             g = d["game"]
-            if d.get("msrp"):
-                pct = round(100 * (1 - d["price"] / d["msrp"]))
-                lines.append(f"{price} · list price ~€{d['msrp']:.0f} in shops (few ads here) · **−{pct}%**")
+            if d.get("shop"):
+                pct = round(100 * (1 - d["price"] / d["shop"]))
+                src = f"[BoardGamePrices]({d['shop_url']})" if d.get("shop_url") else "BoardGamePrices"
+                lines.append(f"{price} · new in shops from €{d['shop']:.0f} ({src}) · **−{pct}%**")
                 color = watch.COLOR_GREAT if pct >= 70 else watch.COLOR_GOOD
             elif d.get("median"):
                 pct = round(100 * (1 - d["price"] / d["median"]))
@@ -548,8 +536,8 @@ def main() -> int:
 
     seen: dict = load_json(SEEN_FILE, {})
     cache: dict = load_json(PRICE_CACHE_FILE, {})
-    msrp_cache: dict = load_json(MSRP_CACHE_FILE, {})
-    msrp_budget = [MAX_MSRP_LOOKUPS]
+    shop_cache: dict = load_json(SHOP_CACHE_FILE, {})
+    shop_budget = [MAX_SHOP_LOOKUPS]
     session = requests.Session()
     session.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
 
@@ -567,12 +555,7 @@ def main() -> int:
             if not g:
                 print(f"  (not in top {TOP_N}: {name})")
                 continue
-            msrp = list_price(g, session, test_cache, test_budget)
-            print(f"  list price {name}: {msrp} {test_cache[g['id']].get('url') if g['id'] in test_cache else ''}")
-        if not test_cache or all(v["msrp"] is None for v in test_cache.values()):
-            r = session.get(MSRP_URL, params={"query": "Catan"}, timeout=30, headers={"Accept": "text/html"})
-            i = r.text.find("/boardgame/56/")
-            print("TTF debug:", r.status_code, len(r.text), repr(r.text[max(0, i - 300): i + 900]))
+            print(f"  shop price {name}: {shop_price(g, session, test_cache, test_budget)}")
         return 0
 
     max_lookups = int(os.environ.get("MAX_LOOKUPS") or MAX_PRICE_LOOKUPS)
@@ -656,24 +639,24 @@ def main() -> int:
             game, alias = found
             n_matched += 1
             median, n = usual_price(game, alias, session, cache, budget)
-            msrp = None
+            shop, shop_url = None, None
             if lst["price_type"] == "FREE":
                 ok = True
             elif median and n >= MIN_COMPARABLES:
                 ok = price <= DEAL_RATIO * median
             else:
-                msrp = list_price(game, session, msrp_cache, msrp_budget)
-                if msrp:
-                    ok = price <= MSRP_RATIO * msrp
+                shop, shop_url = shop_price(game, session, shop_cache, shop_budget)
+                if shop:
+                    ok = price <= SHOP_RATIO * shop
                 else:
                     ok = game["rank"] <= FALLBACK_RANK and price <= FALLBACK_MAX_PRICE
             usual = f"~€{median:.0f} ({n} ads)" if median else "unknown"
-            if msrp:
-                usual += f", list price €{msrp:.0f}"
+            if shop:
+                usual += f", shops from €{shop:.0f}"
             bid = " bid" if lst["price_type"] in BID_TYPES else ""
             print(f"  {'DEAL' if ok else '    '} €{price:.2f}{bid} vs {usual} | #{game['rank']} {game['name']} | {title[:60]}")
             if ok:
-                deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n, "msrp": msrp})
+                deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n, "shop": shop, "shop_url": shop_url})
             seen[lst["id"]] = [price, now, 1]
         elif LOTS_ENABLED and is_lot(title) and price <= LOT_MAX_PRICE:
             desc, _ = full_description(lst, session)
@@ -689,7 +672,7 @@ def main() -> int:
 
     print(f"{n_new} new listings judged (the rest were judged before, had no price, or were excluded). "
           f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
-          f"{max_lookups - budget[0]} price lookups; {MAX_MSRP_LOOKUPS - msrp_budget[0]} list-price lookups.")
+          f"{max_lookups - budget[0]} price lookups; {MAX_SHOP_LOOKUPS - shop_budget[0]} shop-price lookups.")
 
     if deals and not dry_run:
         post_deals(webhook, deals)
@@ -699,7 +682,7 @@ def main() -> int:
             return v[1] >= now - days * 86400
         save_json(SEEN_FILE, {k: v for k, v in seen.items() if keep(v)})
         save_json(PRICE_CACHE_FILE, cache)
-        save_json(MSRP_CACHE_FILE, msrp_cache)
+        save_json(SHOP_CACHE_FILE, shop_cache)
     return 0
 
 

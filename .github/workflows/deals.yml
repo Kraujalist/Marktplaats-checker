@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       test_lots:
-        description: "Only test reading collection ads and TableTopFinder list prices (changes nothing)"
+        description: "Only test reading collection ads and shop prices (changes nothing)"
         type: boolean
         default: false
 
@@ -58,8 +58,8 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          touch msrp_cache.json
-          git add deals_seen.json price_cache.json msrp_cache.json bgg_top.csv bgg_top.date
+          touch shop_price_cache.json
+          git add deals_seen.json price_cache.json shop_price_cache.json bgg_top.csv bgg_top.date
           git diff --cached --quiet && exit 0
           git commit -m "Update deal scanner state"
           for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 5; done
