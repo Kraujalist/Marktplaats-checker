@@ -383,6 +383,12 @@
 "name": "Ticket to Ride: Märklin",
 "t": 1796587451
 },
+"215": {
+"median": null,
+"n": 0,
+"name": "Tichu",
+"t": 1796889831
+},
 "216600": {
 "median": null,
 "n": 0,
@@ -916,6 +922,12 @@
 "n": 0,
 "name": "Kutná Hora: The City of Silver",
 "t": 1796760268
+},
+"385761": {
+"median": 11.0,
+"n": 6,
+"name": "Faraway",
+"t": 1796889829
 },
 "391163": {
 "median": 21.25,
