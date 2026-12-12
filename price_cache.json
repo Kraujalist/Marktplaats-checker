@@ -5,6 +5,18 @@
 "name": "Elder Sign",
 "t": 1796673872
 },
+"100901": {
+"median": null,
+"n": 0,
+"name": "Flash Point: Fire Rescue",
+"t": 1797105861
+},
+"102652": {
+"median": 65.0,
+"n": 1,
+"name": "Sentinels of the Multiverse",
+"t": 1797105851
+},
 "102680": {
 "median": 45.0,
 "n": 1,
@@ -755,6 +767,12 @@
 "name": "Nemesis: Lockdown",
 "t": 1795984079
 },
+"310873": {
+"median": null,
+"n": 0,
+"name": "Carnegie",
+"t": 1797105865
+},
 "31260": {
 "median": 28.744999999999997,
 "n": 6,
@@ -827,6 +845,12 @@
 "name": "The Witcher: Old World",
 "t": 1796198641
 },
+"33160": {
+"median": 60.0,
+"n": 3,
+"name": "Endeavor",
+"t": 1797105849
+},
 "334065": {
 "median": 35.0,
 "n": 2,
@@ -834,10 +858,10 @@
 "t": 1795983664
 },
 "336986": {
-"median": 34.75,
-"n": 4,
+"median": 32.95,
+"n": 5,
 "name": "Flamecraft",
-"t": 1796285070
+"t": 1797105877
 },
 "337627": {
 "median": 100.0,
@@ -892,6 +916,12 @@
 "n": 0,
 "name": "Trio",
 "t": 1796630629
+},
+"355093": {
+"median": 32.5,
+"n": 4,
+"name": "Woodcraft",
+"t": 1797105875
 },
 "356080": {
 "median": 460.0,
@@ -970,6 +1000,12 @@
 "n": 3,
 "name": "Endeavor: Deep Sea",
 "t": 1795984079
+},
+"369880": {
+"median": 25.0,
+"n": 1,
+"name": "Beer & Bread",
+"t": 1797105856
 },
 "385610": {
 "median": null,
@@ -1174,6 +1210,12 @@
 "n": 0,
 "name": "The Lord of the Rings: The Card Game",
 "t": 1796501047
+},
+"84876": {
+"median": 14.0,
+"n": 1,
+"name": "The Castles of Burgundy",
+"t": 1797105870
 },
 "88": {
 "median": 12.5,
