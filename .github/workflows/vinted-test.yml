@@ -1,0 +1,30 @@
+name: Vinted test (temporary)
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Plain requests, no tricks
+        shell: python
+        run: |
+          import requests
+          s = requests.Session()
+          s.headers["User-Agent"] = "Marktplaats-checker (personal board game alerts)"
+          r = s.get("https://www.vinted.nl/", timeout=30)
+          print("homepage:", r.status_code, len(r.text), "datadome" in r.text.lower(), sorted(s.cookies.keys()))
+          r = s.get("https://www.vinted.nl/api/v2/catalog/items",
+                    params={"search_text": "bordspel", "per_page": 5}, timeout=30,
+                    headers={"Accept": "application/json"})
+          print("api:", r.status_code, r.headers.get("content-type"), "datadome" in r.text.lower())
+          try:
+              items = r.json().get("items") or []
+              print("items:", len(items))
+              for it in items[:5]:
+                  print("  ", it.get("title"), "|", (it.get("price") or {}).get("amount"))
+          except ValueError:
+              print("not JSON:", r.text[:300])
