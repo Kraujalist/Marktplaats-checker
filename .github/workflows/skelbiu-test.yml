@@ -1,0 +1,32 @@
+name: Skelbiu test (temporary)
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Plain requests, no tricks
+        shell: python
+        run: |
+          import re, requests
+          s = requests.Session()
+          s.headers["User-Agent"] = "Marktplaats-checker (personal board game alerts)"
+          r = s.get("https://www.skelbiu.lt/robots.txt", timeout=30)
+          print("robots:", r.status_code)
+          for line in r.text.splitlines():
+              if line.lower().startswith(("user-agent", "disallow", "crawl-delay")) and ("skelbimai" in line or "*" in line or "delay" in line.lower()):
+                  print("   ", line)
+          for url in ["https://www.skelbiu.lt/skelbimai/?keywords=stalo+zaidimas&category_id=1579",
+                      "https://www.skelbiu.lt/skelbimai/?keywords=ark+nova"]:
+              r = s.get(url, timeout=30)
+              body = r.text
+              ads = re.findall(r'href="(/skelbimai/[^"]+-\d+\.html)"', body)
+              prices = re.findall(r"(\d[\d ]*)\s*€", body)
+              print("GET", url, r.status_code, len(body), "cloudflare" in body.lower(), "captcha" in body.lower(),
+                    "ads:", len(set(ads)), "prices:", prices[:8])
+              for a in list(dict.fromkeys(ads))[:5]:
+                  print("   ", a)
