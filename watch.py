@@ -33,6 +33,7 @@ import sys
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
+from urllib.parse import urlencode
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import statistics
@@ -68,6 +69,13 @@ SEND_EMPTY_SUMMARY = True
 EMPTY_SUMMARY_FROM_HOUR = 20  # Amsterdam time; the 21:00 run
 
 # Card colours by how good the deal is.
+# Once a day (with the evening run): links to Vinted searches for the wishlist games.
+# Only links are posted; the script never contacts Vinted (its terms forbid bots and scraping).
+VINTED_LINKS = True
+VINTED_CATALOG_URL = "https://www.vinted.nl/catalog"
+VINTED_BOARD_GAMES = 4881   # Vinted's "Board games" category
+COLOR_VINTED = 0x09B1BA     # Vinted teal
+
 COLOR_GREAT = 0x2ECC71  # green
 COLOR_GOOD = 0xF1C40F   # yellow
 COLOR_OK = 0x95A5A6     # grey
@@ -268,6 +276,10 @@ def amsterdam_hour() -> int:
     return datetime.now(ZoneInfo("Europe/Amsterdam")).hour
 
 
+def amsterdam_date() -> str:
+    return datetime.now(ZoneInfo("Europe/Amsterdam")).date().isoformat()
+
+
 def format_listing_date(raw: str) -> str:
     """Marktplaats gives either an ISO timestamp or a display string like 'Vandaag'."""
     if not raw:
@@ -297,6 +309,47 @@ def send_discord(webhook: str, payload: dict) -> None:
         r = requests.post(webhook, json=payload, timeout=30)
     r.raise_for_status()
     time.sleep(1)
+
+
+def vinted_url(query: str, max_price: float) -> str:
+    params = {"search_text": query, "catalog[]": VINTED_BOARD_GAMES,
+              "price_to": f"{max_price:g}", "currency": "EUR"}
+    return f"{VINTED_CATALOG_URL}?{urlencode(params)}"
+
+
+def vinted_links(games: list[dict]) -> list[str]:
+    """One link per game; the same game from BGG and games.txt counts once (highest max)."""
+    best: dict[frozenset, dict] = {}
+    for g in games:
+        key = frozenset(key_words(g["query"])) or frozenset([normalize(g["name"])])
+        if key not in best or g["max_price"] > best[key]["max_price"]:
+            best[key] = g
+    out = []
+    for g in sorted(best.values(), key=lambda g: normalize(g["name"])):
+        name = g["name"].replace("[", "(").replace("]", ")")
+        out.append(f"[{name} ≤ €{g['max_price']:.0f}]({vinted_url(g['query'], g['max_price'])})")
+    return out
+
+
+def post_vinted_links(webhook: str, links: list[str]) -> None:
+    """Discord allows 4096 characters per embed and 10 embeds (6000 characters) per message."""
+    embeds, lines, size = [], [], 0
+    for link in links:
+        if size + len(link) + 1 > 3900:
+            embeds.append(lines)
+            lines, size = [], 0
+        lines.append(link)
+        size += len(link) + 1
+    if lines:
+        embeds.append(lines)
+    for i, chunk in enumerate(embeds):
+        embed = {"description": "\n".join(chunk), "color": COLOR_VINTED}
+        if i == 0:
+            embed["title"] = f"🧸 Vinted check · {len(links)} wishlist games"
+            embed["url"] = VINTED_CATALOG_URL + f"?catalog[]={VINTED_BOARD_GAMES}"
+        if i == len(embeds) - 1:
+            embed["footer"] = {"text": "Links only: tap to see Vinted's own results, capped at your max price"}
+        send_discord(webhook, {"embeds": [embed]})
 
 
 def build_summary(n_matches: int, n_games_hit: int, n_checked: int, n_failed: int) -> str:
@@ -427,6 +480,19 @@ def main() -> int:
             print(f"  €{m['price']:.2f}  {m['title']}  {m['url']}")
     elif new_matches or (SEND_EMPTY_SUMMARY and amsterdam_hour() >= EMPTY_SUMMARY_FROM_HOUR):
         post_to_discord(webhook, new_matches, summary)
+
+    # Daily Vinted links (once per Amsterdam day, with the evening run).
+    marker = f"vinted-links:{amsterdam_date()}"
+    if VINTED_LINKS and watched and amsterdam_hour() >= EMPTY_SUMMARY_FROM_HOUR and marker not in seen:
+        links = vinted_links(watched)
+        if dry_run:
+            print(f"Vinted links ({len(links)}):", *links[:3], sep="\n  ")
+        else:
+            try:
+                post_vinted_links(webhook, links)
+                seen.add(marker)
+            except requests.RequestException as e:
+                print(f"  ! Vinted links not posted: {e}")
 
     if not dry_run:
         save_seen(seen)
