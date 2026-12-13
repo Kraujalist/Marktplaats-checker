@@ -28,5 +28,9 @@ jobs:
               prices = re.findall(r"(\d[\d ]*)\s*€", body)
               print("GET", url, r.status_code, len(body), "cloudflare" in body.lower(), "captcha" in body.lower(),
                     "ads:", len(set(ads)), "prices:", prices[:8])
+              m = re.search(r"<title>(.*?)</title>", body, re.S)
+              print("    title:", m.group(1).strip() if m else None, "| server:", r.headers.get("server"))
+              txt = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", body, flags=re.S)))
+              print("    text:", txt.strip()[:300])
               for a in list(dict.fromkeys(ads))[:5]:
                   print("   ", a)
