@@ -191,6 +191,12 @@
 "name": "Lisboa",
 "t": 1795984079
 },
+"161936": {
+"median": null,
+"n": 0,
+"name": "Pandemic Legacy: Season 1",
+"t": 1797120126
+},
 "162886": {
 "median": 50.0,
 "n": 5,
@@ -711,7 +717,7 @@
 "median": 35.0,
 "n": 7,
 "name": "Cascadia",
-"t": 1795984079
+"t": 1797120124
 },
 "299169": {
 "median": 15.0,
@@ -892,6 +898,12 @@
 "n": 10,
 "name": "Ark Nova",
 "t": 1795984079
+},
+"345584": {
+"median": null,
+"n": 0,
+"name": "Mindbug: First Contact",
+"t": 1797120136
 },
 "347703": {
 "median": null,
@@ -1126,6 +1138,12 @@
 "n": 1,
 "name": "The Lord of the Rings: The Two Towers – Trick-Taking Game",
 "t": 1796858352
+},
+"456440": {
+"median": 20.0,
+"n": 1,
+"name": "Cozy Stickerville",
+"t": 1797120131
 },
 "50": {
 "median": 8.25,
