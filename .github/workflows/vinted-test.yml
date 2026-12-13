@@ -17,14 +17,13 @@ jobs:
           s.headers["User-Agent"] = "Marktplaats-checker (personal board game alerts)"
           r = s.get("https://www.vinted.nl/", timeout=30)
           print("homepage:", r.status_code, len(r.text), "datadome" in r.text.lower(), sorted(s.cookies.keys()))
-          r = s.get("https://www.vinted.nl/api/v2/catalog/items",
-                    params={"search_text": "bordspel", "per_page": 5}, timeout=30,
-                    headers={"Accept": "application/json"})
-          print("api:", r.status_code, r.headers.get("content-type"), "datadome" in r.text.lower())
-          try:
-              items = r.json().get("items") or []
-              print("items:", len(items))
-              for it in items[:5]:
-                  print("  ", it.get("title"), "|", (it.get("price") or {}).get("amount"))
-          except ValueError:
-              print("not JSON:", r.text[:300])
+          for url, params in [
+              ("https://www.vinted.nl/api/v2/catalog/items", {"search_text": "bordspel", "page": 1, "per_page": 5, "order": "newest_first"}),
+              ("https://www.vinted.nl/catalog", {"search_text": "bordspel", "order": "newest_first"}),
+          ]:
+              r = s.get(url, params=params, timeout=30)
+              body = r.text
+              print("GET", url, r.status_code, r.headers.get("content-type"), len(body), "datadome" in body.lower())
+              for key in ['"items"', '"title"', '"price"', "bordspel", "Bordspel"]:
+                  i = body.find(key)
+                  print("   ", key, body.count(key), repr(body[max(0, i - 80): i + 160]) if i >= 0 else "")
