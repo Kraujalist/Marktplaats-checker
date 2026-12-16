@@ -89,6 +89,12 @@
 "name": "Legends of Andor",
 "t": 1795983669
 },
+"129437": {
+"median": null,
+"n": 0,
+"name": "Legendary: A Marvel Deck Building Game",
+"t": 1797451470
+},
 "13": {
 "median": 17.5,
 "n": 6,
@@ -510,10 +516,10 @@
 "t": 1795984080
 },
 "230802": {
-"median": 19.0,
-"n": 10,
+"median": 20.0,
+"n": 6,
 "name": "Azul",
-"t": 1796738645
+"t": 1797451460
 },
 "233078": {
 "median": 105.0,
@@ -700,6 +706,12 @@
 "n": 0,
 "name": "The Crew: The Quest for Planet Nine",
 "t": 1797343488
+},
+"284435": {
+"median": 20.75,
+"n": 2,
+"name": "Nova Luna",
+"t": 1797451463
 },
 "284742": {
 "median": null,
