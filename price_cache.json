@@ -287,6 +287,12 @@
 "name": "The Bloody Inn",
 "t": 1797170675
 },
+"180974": {
+"median": 22.5,
+"n": 7,
+"name": "Potion Explosion",
+"t": 1797704464
+},
 "181279": {
 "median": null,
 "n": 0,
@@ -778,6 +784,12 @@
 "n": 1,
 "name": "Gloomhaven: Jaws of the Lion",
 "t": 1795984079
+},
+"293296": {
+"median": null,
+"n": 0,
+"name": "Splendor: Marvel",
+"t": 1797704458
 },
 "294484": {
 "median": 22.0,
