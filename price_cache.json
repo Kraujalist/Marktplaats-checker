@@ -527,6 +527,12 @@
 "name": "Rajas of the Ganges",
 "t": 1797689079
 },
+"221194": {
+"median": 25.0,
+"n": 3,
+"name": "Dinosaur Island",
+"t": 1797753896
+},
 "224037": {
 "median": 18.5,
 "n": 4,
@@ -657,7 +663,7 @@
 "median": 15.0,
 "n": 1,
 "name": "Wavelength",
-"t": 1796479440
+"t": 1797753876
 },
 "264220": {
 "median": 80.0,
@@ -760,6 +766,12 @@
 "n": 2,
 "name": "Nova Luna",
 "t": 1797451463
+},
+"284653": {
+"median": null,
+"n": 0,
+"name": "Mind MGMT: The Psychic Espionage “Game”",
+"t": 1797753884
 },
 "284742": {
 "median": null,
@@ -958,6 +970,12 @@
 "n": 0,
 "name": "ISS Vanguard",
 "t": 1796933060
+},
+"328871": {
+"median": 25.0,
+"n": 1,
+"name": "Terraforming Mars: Ares Expedition",
+"t": 1797753890
 },
 "329082": {
 "median": null,
@@ -1337,6 +1355,12 @@
 "name": "Cozy Stickerville",
 "t": 1797120131
 },
+"47": {
+"median": 90.0,
+"n": 1,
+"name": "Chinatown",
+"t": 1797753903
+},
 "50": {
 "median": 8.25,
 "n": 6,
@@ -1398,10 +1422,10 @@
 "t": 1795984080
 },
 "70323": {
-"median": 20.0,
-"n": 9,
+"median": 22.5,
+"n": 6,
 "name": "King of Tokyo",
-"t": 1796576660
+"t": 1797753882
 },
 "71": {
 "median": 35.0,
@@ -1462,6 +1486,12 @@
 "n": 2,
 "name": "Lancaster",
 "t": 1797447349
+},
+"97207": {
+"median": 15.975,
+"n": 2,
+"name": "Dungeon Petz",
+"t": 1797753898
 },
 "98778": {
 "median": 15.0,
