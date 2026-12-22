@@ -50,8 +50,11 @@ CONDITIONS = {"new": "new", "likenew": "like new", "verygood": "very good",
 NOT_THE_GAME = re.compile(
     r"\b(play(er)? ?mats?|inserts?|promos? only|only (the )?(promos?|expansions?)|expansions? only"
     r"|sleeves only|upgrade kit|tokens? only|missing|incomplete|empty box|box only|spare parts"
-    r"|(cards?|coins|meeples|components|pieces) only)\b", re.I)
-NOT_MISSING = re.compile(r"\b(nothing|not|no|none|without|isn't|aren't)\b[^.!?\n]{0,25}\b(missing|incomplete)\b", re.I)
+    r"|(cards?|coins|meeples|components|pieces) only"
+    r"|nicht das (basis|grund)spiel|not the (base|core) ?game|(base|core) game (is )?not included"
+    r"|(ü|ue)bersetzungskarten|separate[sn]? set|metal structures?"
+    r"|nur (die )?(erweiterung|promos?)|unvollst(ä|ae)ndig|fehlt|fehlen)\b", re.I)
+NOT_MISSING = re.compile(r"\b(nothing|not|no|none|without|isn't|aren't|nichts|kein|keine)\b[^.!?\n]{0,25}\b(missing|incomplete|fehlt|fehlen)\b", re.I)
 
 
 def key(name: str) -> str:
@@ -205,6 +208,12 @@ def main() -> int:
             typ = f"~€{m['typical']:.0f}" if m["typical"] else "?"
             print(f"  €{m['price']:.2f} (max {m['game'].get('max_price')}, typical {typ}) "
                   f"{m['game']['name']} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
+        if label == "wishlist":
+            print("  closest recent listings (price minus what you'd pay after shipping):")
+            near = [(x["price"] + SHIPPING - g["max_price"], x["price"], g) for g in games
+                    for x in listings.get(g["id"], []) if is_whole_game(x) and (now - x["date"]).days <= MAX_AGE_DAYS]
+            for over, price, g in sorted(near, key=lambda n: n[0])[:8]:
+                print(f"    {over:+.0f} | €{price:.0f} (max €{g['max_price']:.0f}) {g['name']}")
         matches = matches[:MAX_ALERTS]      # the rest follow in the next run
         if matches and not dry_run:
             post(hook, matches, label)
