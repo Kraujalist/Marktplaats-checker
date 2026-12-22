@@ -1313,6 +1313,12 @@
 "name": "Star Wars: The Deckbuilding Game",
 "t": 1797602667
 },
+"375459": {
+"median": null,
+"n": 0,
+"name": "Speakeasy",
+"t": 1797954707
+},
 "37904": {
 "median": 50.0,
 "n": 1,
@@ -1476,10 +1482,10 @@
 "t": 1796479453
 },
 "448271": {
-"median": 12.5,
-"n": 1,
+"median": null,
+"n": 0,
 "name": "The Lord of the Rings: The Two Towers – Trick-Taking Game",
-"t": 1796858352
+"t": 1797954713
 },
 "456440": {
 "median": 20.0,
