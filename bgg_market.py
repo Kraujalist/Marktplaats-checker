@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""
+BGG marketplace -> Discord, through BGG's official XML API.
+
+Checks euro listings for two groups of games:
+  - your wishlist (BGG wishlist + games.txt): price + assumed shipping at or under your max price
+  - BGG's top 150 (minus games you own or wishlist): price + shipping at most 60% of the
+    typical euro asking price on BGG + shipping
+
+The API doesn't give the seller's country, so only euro listings are used and shipping is assumed.
+
+Environment: BGG_USERNAME, BGG_TOKEN, DISCORD_WEBHOOK_URL (wishlist),
+DISCORD_DEALS_WEBHOOK_URL (top 150; falls back to the first), DISCORD_USER_ID, DRY_RUN=1.
+"""
+
+from __future__ import annotations
+
+import csv
+import html
+import os
+import re
+import statistics
+import sys
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+
+import requests
+
+import deals
+import watch
+
+THING_URL = "https://boardgamegeek.com/xmlapi2/thing"
+SEEN_FILE = Path(__file__).with_name("bgg_market_seen.json")
+TOP_N = 150
+SHIPPING = 10.0        # assumed shipping in euros
+DEAL_RATIO = 0.6       # top 150: at most 60% of the typical price, shipping included in both
+MIN_COMPARABLES = 4    # other euro listings needed to know the typical price
+MIN_PRICE = 4.0        # below this it's usually a part or a placeholder
+MAX_AGE_DAYS = 60      # older listings are often long gone
+MAX_ALERTS = 20        # per group per run
+BATCH = 20             # BGG's maximum ids per request
+REQUEST_GAP = 5
+SEEN_KEEP_DAYS = 90
+CONDITIONS = {"new": "new", "likenew": "like new", "verygood": "very good",
+              "good": "good", "acceptable": "acceptable"}
+# Notes that suggest it isn't the complete base game.
+NOT_THE_GAME = re.compile(
+    r"\b(play(er)? ?mats?|inserts?|promos? only|only (the )?(promos?|expansions?)|expansions? only"
+    r"|sleeves only|upgrade kit|tokens? only|missing|incomplete|empty box|box only|spare parts"
+    r"|(cards?|coins|meeples|components|pieces) only)\b", re.I)
+NOT_MISSING = re.compile(r"\b(nothing|not|no|none|without|isn't|aren't)\b[^.!?\n]{0,25}\b(missing|incomplete)\b", re.I)
+
+
+def key(name: str) -> str:
+    return " ".join(watch.key_words(name))
+
+
+def wishlist_games(bgg: list[dict], extra: list[dict], ranked: list[dict]) -> list[dict]:
+    """Wishlist games with BGG ids; games.txt prices win. Ids come from the wishlist or ranking."""
+    out = {g["id"]: dict(g) for g in bgg}
+    by_name = {}
+    for g in ranked[::-1] + bgg:       # better rank and wishlist win on equal names
+        by_name[key(g["name"])] = g
+    for g in extra:
+        hit = by_name.get(key(g["name"]))
+        if not hit:
+            # "Eclipse Second Dawn" -> "Eclipse: Second Dawn for the Galaxy": wishlist only.
+            want = set(watch.key_words(g["name"]))
+            near = [b for b in bgg if want and want <= set(watch.key_words(b["name"]))]
+            hit = near[0] if len(near) == 1 else None
+        if not hit:
+            print(f"  ! no BGG id found for games.txt entry: {g['name']}")
+            continue
+        out[hit["id"]] = {"id": hit["id"], "name": hit["name"], "max_price": g["max_price"]}
+    return [g for g in out.values() if g["max_price"] is not None]
+
+
+def fetch_listings(ids: list[str], token: str) -> dict[str, list[dict]]:
+    headers = {"Authorization": f"Bearer {token}", "User-Agent": watch.USER_AGENT}
+    result: dict[str, list[dict]] = {}
+    for i in range(0, len(ids), BATCH):
+        batch = ids[i : i + BATCH]
+        try:
+            for attempt in range(5):
+                r = requests.get(THING_URL, params={"id": ",".join(batch), "marketplace": 1},
+                                 headers=headers, timeout=90)
+                if r.status_code not in (202, 429, 500, 502, 503):
+                    break
+                time.sleep(REQUEST_GAP * (attempt + 2))
+            r.raise_for_status()
+            if r.status_code != 200:
+                raise ValueError(f"status {r.status_code}")
+            root = ET.fromstring(r.content)
+        except (requests.RequestException, ET.ParseError, ValueError) as e:
+            print(f"  ! batch {i // BATCH + 1} failed: {e}")
+            time.sleep(REQUEST_GAP)
+            continue
+        for item in root.findall("item"):
+            result[item.get("id")] = [x for x in map(parse, item.findall("marketplacelistings/listing")) if x]
+        time.sleep(REQUEST_GAP)
+    return result
+
+
+def parse(node) -> dict | None:
+    """One euro listing, or None if it is unusable."""
+    try:
+        price = node.find("price")
+        if price.get("currency") != "EUR":
+            return None
+        url = node.find("link").get("href")
+        cond, notes = node.find("condition"), node.find("notes")
+        text = html.unescape(notes.get("value") or "") if notes is not None else ""
+        return {
+            "id": url.rstrip("/").rsplit("/", 1)[-1],
+            "url": url,
+            "price": float(price.get("value")),
+            "date": parsedate_to_datetime(node.find("listdate").get("value")),
+            "condition": (cond.get("value") or "") if cond is not None else "",
+            "notes": re.sub(r"\s+", " ", re.sub(r"\[/?[^\]]*\]", " ", text)).strip(),
+        }
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def is_whole_game(lst: dict) -> bool:
+    return lst["price"] >= MIN_PRICE and not NOT_THE_GAME.search(NOT_MISSING.sub(" ", lst["notes"]))
+
+
+def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -> list[dict]:
+    """Games with max_price use that; the others are compared with BGG's typical euro price."""
+    out = []
+    for g in games:
+        usable = [x for x in listings.get(g["id"], []) if is_whole_game(x)]
+        for x in usable:
+            total = x["price"] + SHIPPING
+            others = [o["price"] for o in usable if o["id"] != x["id"]]
+            typical = statistics.median(others) if len(others) >= MIN_COMPARABLES else None
+            if g.get("max_price") is not None:
+                ok = total <= g["max_price"]
+            else:
+                ok = typical is not None and total <= DEAL_RATIO * (typical + SHIPPING)
+            if not ok or (now - x["date"]).days > MAX_AGE_DAYS:
+                continue
+            old = seen.get(x["id"])
+            if old and x["price"] >= old[0]:   # alert again only if the price drops
+                continue
+            out.append({**x, "game": g, "typical": typical})
+    return sorted(out, key=lambda m: m["price"])
+
+
+def post(webhook: str, matches: list[dict], label: str) -> None:
+    n = len(matches)
+    watch.send_discord(webhook, {"content": f"{watch.discord_mention()} 🎲 **BGG marketplace · {label}: "
+                                            f"{n} new listing{'s' if n != 1 else ''}**"})
+    embeds = []
+    for m in matches:
+        g = m["game"]
+        line = f"**€{m['price']:.2f}** + shipping"
+        if g.get("max_price") is not None:
+            line += f" · max €{g['max_price']:.0f}"
+        if m["typical"]:
+            line += f" · typically ~€{m['typical']:.0f} on BGG"
+        cond = CONDITIONS.get(m["condition"], m["condition"] or "condition unknown")
+        desc = f"{line}\n{cond} · listed {m['date']:%d %b %Y}"
+        if m["notes"]:
+            desc += f"\n> {m['notes'][:300]}"
+        embeds.append({"title": g["name"][:256], "url": m["url"], "description": desc,
+                       "color": watch.COLOR_GOOD, "footer": {"text": "Powered by BGG"}})
+    for i in range(0, len(embeds), 10):
+        watch.send_discord(webhook, {"embeds": embeds[i : i + 10]})
+
+
+def main() -> int:
+    token, user = os.environ.get("BGG_TOKEN"), os.environ.get("BGG_USERNAME")
+    webhook = os.environ.get("DISCORD_WEBHOOK_URL")
+    dry_run = os.environ.get("DRY_RUN") == "1"
+    if not token or not user or not (webhook or dry_run):
+        print("Set BGG_TOKEN, BGG_USERNAME and DISCORD_WEBHOOK_URL (or DRY_RUN=1).", file=sys.stderr)
+        return 2
+
+    with deals.BGG_TOP_FILE.open(encoding="utf-8") as f:
+        ranked = [{"id": r["id"], "name": r["name"], "rank": int(r["rank"])} for r in csv.DictReader(f)]
+    wish = wishlist_games(watch.fetch_wishlist(user, token), watch.load_games_file(), ranked)
+    owned = {key(n) for n in deals.load_name_list(watch.GAMES_FILE.with_name("skip.txt"))}
+    wish_ids = {g["id"] for g in wish}
+    top = [g for g in ranked if g["rank"] <= TOP_N and g["id"] not in wish_ids and key(g["name"]) not in owned]
+    print(f"{len(wish)} wishlist games, {len(top)} other top-{TOP_N} games.")
+
+    listings = fetch_listings([g["id"] for g in wish + top], token)
+    print(f"{sum(map(len, listings.values()))} euro listings for {len(listings)} games.")
+    if not listings:
+        print("BGG returned nothing.", file=sys.stderr)
+        return 1
+
+    seen = deals.load_json(SEEN_FILE, {})
+    now = datetime.now(timezone.utc)
+    deals_hook = os.environ.get("DISCORD_DEALS_WEBHOOK_URL") or webhook
+    for games, hook, label in ((wish, webhook, "wishlist"), (top, deals_hook, f"top {TOP_N}")):
+        matches = find_matches(games, listings, seen, now)
+        print(f"{label}: {len(matches)} new")
+        for m in matches:
+            typ = f"~€{m['typical']:.0f}" if m["typical"] else "?"
+            print(f"  €{m['price']:.2f} (max {m['game'].get('max_price')}, typical {typ}) "
+                  f"{m['game']['name']} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
+        matches = matches[:MAX_ALERTS]      # the rest follow in the next run
+        if matches and not dry_run:
+            post(hook, matches, label)
+            for m in matches:
+                seen[m["id"]] = [m["price"], int(now.timestamp())]
+            deals.save_json(SEEN_FILE, seen)
+    if not dry_run:
+        cutoff = now.timestamp() - SEEN_KEEP_DAYS * 86400
+        deals.save_json(SEEN_FILE, {k: v for k, v in seen.items() if v[1] >= cutoff})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

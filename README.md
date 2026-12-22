@@ -74,3 +74,10 @@ Vinted search link per wishlist game: Vinted's board games category, capped at t
 max price. The script only builds links and never contacts Vinted, because Vinted's terms
 forbid bots and scraping and its search API blocks scripts. Turn it off with
 `VINTED_LINKS = False` in `watch.py`.
+
+## BGG marketplace
+
+`bgg_market.py` runs after every Marktplaats check and reads euro listings from BGG's official
+API, for your wishlist (max price minus €10 assumed shipping) and BGG's top 150 (at most 60% of
+the typical euro price on BGG, shipping included). Listings older than 60 days are ignored.
+Settings are at the top of the file.
