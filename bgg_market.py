@@ -56,6 +56,28 @@ NOT_THE_GAME = re.compile(
     r"|nur (die )?(erweiterung|promos?)|unvollst(ä|ae)ndig|fehlt|fehlen)\b", re.I)
 NOT_MISSING = re.compile(r"\b(nothing|not|no|none|without|isn't|aren't|nichts|kein|keine)\b[^.!?\n]{0,25}\b(missing|incomplete|fehlt|fehlen)\b", re.I)
 
+# Shipping remarks in the seller's notes (the API has no seller country). Unclear = keep.
+_COUNTRY = (r"(?:(?i:germany|deutschland|german|austria|(?:ö|oe)sterreich|switzerland|schweiz|france|m(?:é|e)tropolitaine"
+            r"|italy|italia|italien|spain|espa(?:ñ|n)a|spanien|pen(?:í|i)nsula|portugal|poland|polska|polen|belgium"
+            r"|belgi(?:ë|e|que)|denmark|danmark|sweden|sverige|norway|finland|suomi|greece|hungary|romania|bulgaria"
+            r"|croatia|slovenia|slovakia|czech(?:ia| republic)?|lithuania|latvia|estonia|ireland|uk|united kingdom)"
+            r"|DE|AT|CH|FR|IT|ES|PT|PL|DK|SE|FI|GR|CZ|HU|D)")
+_ONLY = r"(?i:only|nur|ausschlie(?:ß|ss)lich|solo|s(?:ó|o)lo|solamente|soltanto|seulement|uniquement|just)"
+SHIP_WORD = re.compile(r"ship|send|sent|versand|versend|verschick|env[ií]|spedi|livraison|exp(é|e)di|postage|deliver", re.I)
+ONE_COUNTRY = re.compile(rf"\b{_ONLY}\b[^.!?;,]{{0,25}}\b{_COUNTRY}\b|\b{_COUNTRY}\b[ -]{{0,3}}{_ONLY}\b")
+NO_ABROAD = re.compile(r"\b(no|not|kein(en)?|don't|won't) [^.!?;,]{0,20}(international|abroad|ausland)"
+                       r"|\b(international|abroad|ausland)\w* (shipping )?(not|nicht)\b", re.I)
+PICKUP_ONLY = re.compile(
+    r"\b((local )?pick[ -]?up only|only (for )?(local )?pick[ -]?up|local only|collection only|nur (selbst)?abhol\w*"
+    r"|(selbst)?abholung only|no shipping(?! (cost|fee|charge|outside))|(won't|do not|don't|not) ship(ping)?(?! (outside|to))"
+    r"|kein versand|solo (ritiro|en mano|recogida)|remise en main propre (uniquement|seulement))\b", re.I)
+FROM_OUTSIDE = re.compile(
+    r"(?i:\b(ships?|shipped|shipping|sent|located|based) (from|in) (the )?)"
+    r"(US\b|USA\b|U\.S\.|(?i:united states|canada|australia|new zealand|japan|china|hong kong|singapore|brazil|israel)\b)")
+DUTCH = re.compile(r"\b((?i:netherlands|nederland|holland|dutch|benelux|amsterdam|rotterdam|utrecht|den haag|the hague"
+                   r"|eindhoven|groningen|leiden|haarlem|delft|tilburg|nijmegen|arnhem|breda|almere|spellenspektakel)|NL)\b")
+REACHES_NL = re.compile(r"\b((?i:europ\w*|worldwide|weltweit|anywhere)|EU|UE)\b")
+
 
 def key(name: str) -> str:
     return " ".join(watch.key_words(name))
@@ -132,6 +154,23 @@ def is_whole_game(lst: dict) -> bool:
     return lst["price"] >= MIN_PRICE and not NOT_THE_GAME.search(NOT_MISSING.sub(" ", lst["notes"]))
 
 
+def shipping_problem(notes: str) -> str | None:
+    """Why this seller probably won't ship to the Netherlands, or None if unclear or fine."""
+    if DUTCH.search(notes):
+        return None
+    if FROM_OUTSIDE.search(notes):
+        return "outside Europe"
+    if REACHES_NL.search(notes):
+        return None
+    if NO_ABROAD.search(notes):
+        return "no international shipping"
+    if PICKUP_ONLY.search(notes):
+        return "pickup only"
+    if any(SHIP_WORD.search(part) and ONE_COUNTRY.search(part) for part in re.split(r"[.!?;](?:\s|$)", notes)):
+        return "one country only"
+    return None
+
+
 def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -> list[dict]:
     """Games with max_price use that; the others are compared with BGG's typical euro price."""
     out = []
@@ -149,6 +188,10 @@ def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -
                 continue
             old = seen.get(x["id"])
             if old and x["price"] >= old[0]:   # alert again only if the price drops
+                continue
+            why = shipping_problem(x["notes"])
+            if why:
+                print(f"  skipped ({why}): €{x['price']:.2f} {g['name']} | {x['notes'][:160]}")
                 continue
             out.append({**x, "game": g, "typical": typical})
     return sorted(out, key=lambda m: m["price"])
@@ -197,6 +240,16 @@ def main() -> int:
     if not listings:
         print("BGG returned nothing.", file=sys.stderr)
         return 1
+
+    if os.environ.get("AUDIT") == "1":   # check the shipping filter on every listing
+        unique = {x["id"]: x["notes"] for ls in listings.values() for x in ls if x["notes"]}
+        print(f"AUDIT {len(unique)} listings with notes")
+        for n in sorted(set(unique.values())):
+            why = shipping_problem(n)
+            hint = re.search(r"\b(only|nur|solo|sólo|pick[ -]?up|abhol\w*|international\w*|seulement|uniquement)\b", n, re.I)
+            if why or (hint and SHIP_WORD.search(n)):
+                m = hint.start() if hint else 0
+                print(f"AUDIT {why or 'KEEP'} | {n[max(0, m - 90):m + 130]}")
 
     seen = deals.load_json(SEEN_FILE, {})
     now = datetime.now(timezone.utc)

@@ -39,6 +39,7 @@ jobs:
           DISCORD_DEALS_WEBHOOK_URL: ${{ secrets.DISCORD_DEALS_WEBHOOK_URL }}
           DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+          AUDIT: ${{ inputs.dry_run && '1' || '' }}
         run: python bgg_market.py
       - name: Save state
         if: ${{ always() && !inputs.dry_run }}
