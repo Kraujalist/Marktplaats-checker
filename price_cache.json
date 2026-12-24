@@ -225,7 +225,7 @@
 "median": null,
 "n": 0,
 "name": "Pandemic Legacy: Season 1",
-"t": 1797120126
+"t": 1798121081
 },
 "162886": {
 "median": 50.0,
@@ -408,10 +408,10 @@
 "t": 1797170692
 },
 "188834": {
-"median": 27.5,
-"n": 2,
+"median": null,
+"n": 0,
 "name": "Secret Hitler",
-"t": 1797235452
+"t": 1798121067
 },
 "188920": {
 "median": 55.0,
@@ -478,6 +478,12 @@
 "n": 1,
 "name": "Kanagawa",
 "t": 1796858331
+},
+"200680": {
+"median": null,
+"n": 0,
+"name": "Agricola (Revised Edition)",
+"t": 1798121074
 },
 "201808": {
 "median": 64.99,
@@ -574,6 +580,12 @@
 "n": 2,
 "name": "Photosynthesis",
 "t": 1797969865
+},
+"219513": {
+"median": 25.0,
+"n": 1,
+"name": "Bärenpark",
+"t": 1798121069
 },
 "220520": {
 "median": null,
@@ -803,6 +815,12 @@
 "name": "Disney Villainous: Wicked to the Core",
 "t": 1796858329
 },
+"274364": {
+"median": null,
+"n": 0,
+"name": "Watergate",
+"t": 1798121060
+},
 "274637": {
 "median": null,
 "n": 0,
@@ -990,10 +1008,10 @@
 "t": 1797797101
 },
 "305096": {
-"median": 50.0,
-"n": 3,
+"median": 45.0,
+"n": 4,
 "name": "Endless Winter: Paleoamericans",
-"t": 1797039020
+"t": 1798121078
 },
 "3076": {
 "median": 155.75,
@@ -1421,6 +1439,12 @@
 "name": "Wyrmspan",
 "t": 1795984080
 },
+"411567": {
+"median": 10.0,
+"n": 3,
+"name": "The Gang",
+"t": 1798121058
+},
 "413246": {
 "median": 35.0,
 "n": 3,
@@ -1590,10 +1614,10 @@
 "t": 1797861908
 },
 "6472": {
-"median": 25.0,
-"n": 3,
+"median": 40.0,
+"n": 5,
 "name": "A Game of Thrones",
-"t": 1797365051
+"t": 1798121055
 },
 "66188": {
 "median": 70.0,
