@@ -3,7 +3,8 @@
 BGG marketplace -> Discord, through BGG's official XML API.
 
 Checks euro listings for two groups of games:
-  - your wishlist (BGG wishlist + games.txt): price + assumed shipping at or under your max price
+  - your wishlist (BGG wishlist + games.txt): price + assumed shipping at or under your max price,
+    or at most 70% of the typical euro asking price on BGG + shipping
   - BGG's top 150 (minus games you own or wishlist): price + shipping at most 60% of the
     typical euro asking price on BGG + shipping
 
@@ -37,6 +38,8 @@ SEEN_FILE = Path(__file__).with_name("bgg_market_seen.json")
 TOP_N = 150
 SHIPPING = 10.0        # assumed shipping in euros
 DEAL_RATIO = 0.6       # top 150: at most 60% of the typical price, shipping included in both
+WISH_RATIO = 0.7       # wishlist: also alert at 70% of the typical price, even above your max
+TYPICAL_DAYS = 365     # typical price: only listings from the past year
 MIN_COMPARABLES = 4    # other euro listings needed to know the typical price
 MIN_PRICE = 4.0        # below this it's usually a part or a placeholder
 MAX_AGE_DAYS = 60      # older listings are often long gone
@@ -77,6 +80,22 @@ FROM_OUTSIDE = re.compile(
 DUTCH = re.compile(r"\b((?i:netherlands|nederland|holland|dutch|benelux|amsterdam|rotterdam|utrecht|den haag|the hague"
                    r"|eindhoven|groningen|leiden|haarlem|delft|tilburg|nijmegen|arnhem|breda|almere|spellenspektakel)|NL)\b")
 REACHES_NL = re.compile(r"\b((?i:europ\w*|worldwide|weltweit|anywhere)|EU|UE)\b")
+
+# Copies described as being in another language, unless English is mentioned too.
+_LANG = (r"(?:german|italian|spanish|french|polish|czech|hungarian|portuguese|greek|russian|danish|swedish|finnish"
+         r"|romanian|bulgarian|slovak|chinese|japanese|korean|deutsche?[rsn]?|italian[oa]|español[a]?|espanol|castellano"
+         r"|français[e]?|francais[e]?|polski|polska|dutch|nederlands[e]?)")
+_LANG_NOUN = (r"(?:edition|version|languages?|copy|print(?:ing)?|rules|rulebook|text|sprachen?|ausgabe|auflage|spiel"
+              r"|edizione|versione|lingua|edici[oó]n|versi[oó]n|idioma|édition|langue|wersja|only)")
+FOREIGN = re.compile(rf"\b{_LANG}\b[ -]{{0,2}}(?:\w+ )?{_LANG_NOUN}\b|\b{_LANG_NOUN}\b[ :(=-]{{0,4}}(?:(?:is|in|are|en|auf|ist) )?{_LANG}\b"
+                     rf"|\b(?:in|auf|en) (?:italiano|deutsch|español|castellano|français|francais|german|italian|spanish|french|polish)\b"
+                     rf"|^\W*{_LANG}\W*$", re.I)
+ENGLISH = re.compile(r"\b(english|englisch\w*|ingles[ei]?|inglés|anglais\w*|engels\w*|multi-?\s?(language|lingual)"
+                     r"|language[ -]?independent|sprach(neutral|unabhängig))\b|\b(EN|ENG)\b", re.I)
+
+
+def is_foreign(notes: str) -> bool:
+    return bool(FOREIGN.search(notes)) and not ENGLISH.search(notes)
 
 
 def key(name: str) -> str:
@@ -178,10 +197,12 @@ def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -
         usable = [x for x in listings.get(g["id"], []) if is_whole_game(x)]
         for x in usable:
             total = x["price"] + SHIPPING
-            others = [o["price"] for o in usable if o["id"] != x["id"]]
+            others = [o["price"] for o in usable
+                      if o["id"] != x["id"] and (now - o["date"]).days <= TYPICAL_DAYS]
             typical = statistics.median(others) if len(others) >= MIN_COMPARABLES else None
             if g.get("max_price") is not None:
-                ok = total <= g["max_price"]
+                ok = total <= g["max_price"] or (
+                    typical is not None and total <= WISH_RATIO * (typical + SHIPPING))
             else:
                 ok = typical is not None and total <= DEAL_RATIO * (typical + SHIPPING)
             if not ok or (now - x["date"]).days > MAX_AGE_DAYS:
@@ -189,7 +210,7 @@ def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -
             old = seen.get(x["id"])
             if old and x["price"] >= old[0]:   # alert again only if the price drops
                 continue
-            why = shipping_problem(x["notes"])
+            why = "other language" if is_foreign(x["notes"]) else shipping_problem(x["notes"])
             if why:
                 print(f"  skipped ({why}): €{x['price']:.2f} {g['name']} | {x['notes'][:160]}")
                 continue
@@ -207,6 +228,8 @@ def post(webhook: str, matches: list[dict], label: str) -> None:
         line = f"**€{m['price']:.2f}** + shipping"
         if g.get("max_price") is not None:
             line += f" · max €{g['max_price']:.0f}"
+            if m["price"] + SHIPPING > g["max_price"]:
+                line += " (over your max with shipping, but cheap for BGG)"
         if m["typical"]:
             line += f" · typically ~€{m['typical']:.0f} on BGG"
         cond = CONDITIONS.get(m["condition"], m["condition"] or "condition unknown")
@@ -246,10 +269,11 @@ def main() -> int:
         print(f"AUDIT {len(unique)} listings with notes")
         for n in sorted(set(unique.values())):
             why = shipping_problem(n)
-            hint = re.search(r"\b(only|nur|solo|sólo|pick[ -]?up|abhol\w*|international\w*|seulement|uniquement)\b", n, re.I)
-            if why or (hint and SHIP_WORD.search(n)):
-                m = hint.start() if hint else 0
-                print(f"AUDIT {why or 'KEEP'} | {n[max(0, m - 90):m + 130]}")
+            if is_foreign(n):
+                m = FOREIGN.search(n).start()
+                print(f"AUDIT language | {n[max(0, m - 50):m + 80]}")
+            elif why:
+                print(f"AUDIT {why} | {n[:130]}")
 
     seen = deals.load_json(SEEN_FILE, {})
     now = datetime.now(timezone.utc)

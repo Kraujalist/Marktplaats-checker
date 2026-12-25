@@ -70,6 +70,8 @@ weekly from a public daily snapshot of BGG's rankings), and alerts when a listin
 ## BGG marketplace
 
 `bgg_market.py` runs after every Marktplaats check and reads euro listings from BGG's official
-API, for your wishlist (max price minus €10 assumed shipping) and BGG's top 150 (at most 60% of
+API, for your wishlist (max price minus €10 assumed shipping,
+or at most 70% of the typical euro price) and BGG's top 150 (at most 60% of
 the typical euro price on BGG, shipping included). Listings older than 60 days are ignored.
 Settings are at the top of the file.
+Copies described as non-English are skipped.
