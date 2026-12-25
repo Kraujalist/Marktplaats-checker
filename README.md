@@ -72,7 +72,8 @@ weekly from a public daily snapshot of BGG's rankings), and alerts when a listin
 `bgg_market.py` runs after every Marktplaats check and reads euro listings from BGG's official
 API, for your wishlist (max price minus €10 assumed shipping,
 or at most 70% of the typical euro price) and BGG's top 150 (at most 60% of
-the typical euro price on BGG, shipping included). Listings older than 60 days are ignored.
+the typical euro price on BGG, shipping included). Ranks 151-1000 are
+checked once a day (from rank 501: at most 50%), with at most 20 alerts a day. Listings older than 60 days are ignored.
 Settings are at the top of the file.
 Copies described as non-English are skipped, unless BGG's language dependence poll says the game
 has little or no text. Alerts warn when the language isn't stated and it matters.

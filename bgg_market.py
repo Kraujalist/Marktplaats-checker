@@ -7,6 +7,7 @@ Checks euro listings for two groups of games:
     or at most 70% of the typical euro asking price on BGG + shipping
   - BGG's top 150 (minus games you own or wishlist): price + shipping at most 60% of the
     typical euro asking price on BGG + shipping
+  - ranks 151-1000, once a day: the same, but at most 50% from rank 501
 
 The API doesn't give the seller's country, so only euro listings are used and shipping is assumed.
 
@@ -27,6 +28,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -36,6 +38,11 @@ import watch
 THING_URL = "https://boardgamegeek.com/xmlapi2/thing"
 SEEN_FILE = Path(__file__).with_name("bgg_market_seen.json")
 TOP_N = 150
+WIDE_N = 1000          # ranks 151-1000: once a day, in the first run after BGG's daily update
+WIDE_FROM_HOUR = 15    # Amsterdam time
+STRICT_FROM_RANK = 501  # from this rank on, a deal must be stronger and better supported
+STRICT_RATIO = 0.5
+STRICT_COMPARABLES = 6
 SHIPPING = 10.0        # assumed shipping in euros
 DEAL_RATIO = 0.6       # top 150: at most 60% of the typical price, shipping included in both
 WISH_RATIO = 0.7       # wishlist: also alert at 70% of the typical price, even above your max
@@ -217,17 +224,19 @@ def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime, l
     """Games with max_price use that; the others are compared with BGG's typical euro price."""
     out = []
     for g in games:
+        strict = g.get("max_price") is None and g.get("rank", 0) >= STRICT_FROM_RANK
+        ratio, need = (STRICT_RATIO, STRICT_COMPARABLES) if strict else (DEAL_RATIO, MIN_COMPARABLES)
         usable = [x for x in listings.get(g["id"], []) if is_whole_game(x)]
         for x in usable:
             total = x["price"] + SHIPPING
             others = [o["price"] for o in usable
                       if o["id"] != x["id"] and (now - o["date"]).days <= TYPICAL_DAYS]
-            typical = statistics.median(others) if len(others) >= MIN_COMPARABLES else None
+            typical = statistics.median(others) if len(others) >= need else None
             if g.get("max_price") is not None:
                 ok = total <= g["max_price"] or (
                     typical is not None and x["price"] <= OVER_MAX_LIMIT and total <= WISH_RATIO * (typical + SHIPPING))
             else:
-                ok = typical is not None and total <= DEAL_RATIO * (typical + SHIPPING)
+                ok = typical is not None and total <= ratio * (typical + SHIPPING)
             if not ok or (now - x["date"]).days > MAX_AGE_DAYS:
                 continue
             old = seen.get(x["id"])
@@ -290,11 +299,17 @@ def main() -> int:
     wish = wishlist_games(watch.fetch_wishlist(user, token), watch.load_games_file(), ranked)
     owned = {key(n) for n in deals.load_name_list(watch.GAMES_FILE.with_name("skip.txt"))}
     wish_ids = {g["id"] for g in wish}
-    top = [g for g in ranked if g["rank"] <= TOP_N and g["id"] not in wish_ids and key(g["name"]) not in owned]
-    print(f"{len(wish)} wishlist games, {len(top)} other top-{TOP_N} games.")
+    rest = [g for g in ranked if g["rank"] <= WIDE_N and g["id"] not in wish_ids and key(g["name"]) not in owned]
+    top = [g for g in rest if g["rank"] <= TOP_N]
+    seen = deals.load_json(SEEN_FILE, {})
+    today = datetime.now(ZoneInfo("Europe/Amsterdam"))
+    marker = f"wide:{today:%Y-%m-%d}"
+    wide_due = dry_run or (today.hour >= WIDE_FROM_HOUR and marker not in seen)
+    wide = [g for g in rest if g["rank"] > TOP_N] if wide_due else []
+    print(f"{len(wish)} wishlist games, {len(top)} other top-{TOP_N} games, {len(wide)} games ranked {TOP_N + 1}-{WIDE_N}.")
 
     levels: dict[str, int] = {}
-    listings = fetch_listings([g["id"] for g in wish + top], token, levels)
+    listings = fetch_listings([g["id"] for g in wish + top + wide], token, levels)
     counts = [sum(1 for v in levels.values() if v == i) for i in range(6)]
     print("language levels (unknown, 1-5):", counts)
     print(f"{sum(map(len, listings.values()))} euro listings for {len(listings)} games.")
@@ -313,16 +328,16 @@ def main() -> int:
             elif why:
                 print(f"AUDIT {why} | {n[:130]}")
 
-    seen = deals.load_json(SEEN_FILE, {})
     now = datetime.now(timezone.utc)
     deals_hook = os.environ.get("DISCORD_DEALS_WEBHOOK_URL") or webhook
-    for games, hook, label in ((wish, webhook, "wishlist"), (top, deals_hook, f"top {TOP_N}")):
+    for games, hook, label in ((wish, webhook, "wishlist"), (top, deals_hook, f"top {TOP_N}"),
+                               (wide, deals_hook, f"rank {TOP_N + 1}-{WIDE_N}")):
         matches = find_matches(games, listings, seen, now, levels)
         print(f"{label}: {len(matches)} new")
         for m in matches:
             typ = f"~€{m['typical']:.0f}" if m["typical"] else "?"
             print(f"  €{m['price']:.2f} (max {m['game'].get('max_price')}, typical {typ}) "
-                  f"{m['game']['name']} | lang {m['level']}{' FOREIGN' if m['foreign'] else ''} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
+                  f"#{m['game'].get('rank', '-')} {m['game']['name']} | lang {m['level']}{' FOREIGN' if m['foreign'] else ''} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
         if label == "wishlist":
             print("  closest recent listings (price minus what you'd pay after shipping):")
             near = [(x["price"] + SHIPPING - g["max_price"], x["price"], g) for g in games
@@ -335,6 +350,9 @@ def main() -> int:
             for m in matches:
                 seen[m["id"]] = [m["price"], int(now.timestamp())]
             deals.save_json(SEEN_FILE, seen)
+    # Done for today only if BGG answered for most of the games.
+    if wide and sum(g["id"] in listings for g in wide) >= 0.8 * len(wide):
+        seen[marker] = [0, int(now.timestamp())]
     if not dry_run:
         cutoff = now.timestamp() - SEEN_KEEP_DAYS * 86400
         deals.save_json(SEEN_FILE, {k: v for k, v in seen.items() if v[1] >= cutoff})
