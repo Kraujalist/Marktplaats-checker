@@ -331,13 +331,14 @@ def shipping_problem(notes: str) -> str | None:
     return None
 
 
-def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime, levels: dict) -> list[dict]:
+def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime, levels: dict,
+                 whole=is_whole_game) -> list[dict]:
     """Games with max_price use that; the others are compared with BGG's typical euro price."""
     out = []
     for g in games:
         strict = g.get("max_price") is None and g.get("rank", 0) >= STRICT_FROM_RANK
         ratio, need = (STRICT_RATIO, STRICT_COMPARABLES) if strict else (DEAL_RATIO, MIN_COMPARABLES)
-        usable = [x for x in listings.get(g["id"], []) if is_whole_game(x)]
+        usable = [x for x in listings.get(g["id"], []) if whole(x)]
         for x in usable:
             total = x["price"] + SHIPPING
             others = [o["price"] for o in usable
@@ -436,6 +437,12 @@ def main() -> int:
             print(f"AUDIT {len(notes)} x {why}")
             for n in random.Random(AUDIT_SEED).sample(sorted(notes), min(AUDIT_SAMPLES, len(notes))):
                 print(f"AUDIT   {why} | {n}")
+        for x in find_matches(wish + top + wide, listings, {}, datetime.now(timezone.utc), levels,
+                              whole=lambda x: x["price"] >= MIN_PRICE):
+            if not is_whole_game(x):
+                hit = NOT_THE_GAME.search(NOT_MISSING.sub(" ", x["notes"]))
+                print(f"AUDIT HIDDEN as part ({hit[0]}): €{x['price']:.2f} typical ~€{x['typical'] or 0:.0f} "
+                      f"{x['game']['name']} | {x['condition']} | {x['notes'][:230]}")
 
     now = datetime.now(timezone.utc)
     deals_hook = os.environ.get("DISCORD_DEALS_WEBHOOK_URL") or webhook
