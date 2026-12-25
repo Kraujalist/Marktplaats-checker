@@ -74,4 +74,5 @@ API, for your wishlist (max price minus €10 assumed shipping,
 or at most 70% of the typical euro price) and BGG's top 150 (at most 60% of
 the typical euro price on BGG, shipping included). Listings older than 60 days are ignored.
 Settings are at the top of the file.
-Copies described as non-English are skipped.
+Copies described as non-English are skipped, unless BGG's language dependence poll says the game
+has little or no text. Alerts warn when the language isn't stated and it matters.

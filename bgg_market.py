@@ -95,6 +95,27 @@ ENGLISH = re.compile(r"\b(english|englisch\w*|ingles[ei]?|inglés|anglais\w*|eng
                      r"|language[ -]?independent|sprach(neutral|unabhängig))\b|\b(?-i:EN|ENG)\b", re.I)
 
 
+# BGG's language dependence poll: 1 no text, 2 a little (easy to memorise), 3 moderate,
+# 4 extensive, 5 unplayable in another language. 0 = too few votes.
+LANG_OK = 2            # up to this level, copies in other languages are kept
+LANG_MIN_VOTES = 5
+LANG_TEXT = {1: "no text in the game", 2: "very little text in the game", 3: "some text in the game",
+             4: "a lot of text in the game", 5: "unplayable in another language"}
+
+
+def language_level(item) -> int:
+    results = item.findall("poll[@name='language_dependence']/results/result")
+    votes = [int(r.get("numvotes") or 0) for r in results]
+    if len(votes) != 5 or sum(votes) < LANG_MIN_VOTES:
+        return 0
+    half, running = sum(votes) / 2, 0          # median vote; results are ordered from 1 to 5
+    for level, v in enumerate(votes, 1):
+        running += v
+        if running >= half:
+            return level
+    return 0
+
+
 def is_foreign(notes: str) -> bool:
     return bool(FOREIGN.search(notes)) and not ENGLISH.search(notes)
 
@@ -123,7 +144,7 @@ def wishlist_games(bgg: list[dict], extra: list[dict], ranked: list[dict]) -> li
     return [g for g in out.values() if g["max_price"] is not None]
 
 
-def fetch_listings(ids: list[str], token: str) -> dict[str, list[dict]]:
+def fetch_listings(ids: list[str], token: str, levels: dict[str, int]) -> dict[str, list[dict]]:
     headers = {"Authorization": f"Bearer {token}", "User-Agent": watch.USER_AGENT}
     result: dict[str, list[dict]] = {}
     for i in range(0, len(ids), BATCH):
@@ -144,6 +165,7 @@ def fetch_listings(ids: list[str], token: str) -> dict[str, list[dict]]:
             time.sleep(REQUEST_GAP)
             continue
         for item in root.findall("item"):
+            levels[item.get("id")] = language_level(item)
             result[item.get("id")] = [x for x in map(parse, item.findall("marketplacelistings/listing")) if x]
         time.sleep(REQUEST_GAP)
     return result
@@ -191,7 +213,7 @@ def shipping_problem(notes: str) -> str | None:
     return None
 
 
-def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -> list[dict]:
+def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime, levels: dict) -> list[dict]:
     """Games with max_price use that; the others are compared with BGG's typical euro price."""
     out = []
     for g in games:
@@ -211,11 +233,12 @@ def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -
             old = seen.get(x["id"])
             if old and x["price"] >= old[0]:   # alert again only if the price drops
                 continue
-            why = "other language" if is_foreign(x["notes"]) else shipping_problem(x["notes"])
+            level, foreign = levels.get(g["id"], 0), is_foreign(x["notes"])
+            why = "other language" if foreign and not 1 <= level <= LANG_OK else shipping_problem(x["notes"])
             if why:
                 print(f"  skipped ({why}): €{x['price']:.2f} {g['name']} | {x['notes'][:160]}")
                 continue
-            out.append({**x, "game": g, "typical": typical})
+            out.append({**x, "game": g, "typical": typical, "level": level, "foreign": foreign})
     return sorted(out, key=lambda m: m["price"])
 
 
@@ -235,6 +258,17 @@ def post(webhook: str, matches: list[dict], label: str) -> None:
             line += f" · typically ~€{m['typical']:.0f} on BGG"
         cond = CONDITIONS.get(m["condition"], m["condition"] or "condition unknown")
         desc = f"{line}\n{cond} · listed {m['date']:%d %b %Y}"
+        text = LANG_TEXT.get(m["level"])
+        if m["foreign"]:
+            desc += f"\n🌐 Not in English, but {text} (rulebook too: look for an English PDF)"
+        elif ENGLISH.search(m["notes"]):
+            pass
+        elif m["level"] > LANG_OK:
+            desc += f"\n⚠️ Language not stated and {text}: ask first"
+        elif m["level"]:
+            desc += f"\n🌐 Language not stated, but {text}"
+        else:
+            desc += "\n⚠️ Language not stated: ask first"
         if m["notes"]:
             desc += f"\n> {m['notes'][:300]}"
         embeds.append({"title": g["name"][:256], "url": m["url"], "description": desc,
@@ -259,7 +293,10 @@ def main() -> int:
     top = [g for g in ranked if g["rank"] <= TOP_N and g["id"] not in wish_ids and key(g["name"]) not in owned]
     print(f"{len(wish)} wishlist games, {len(top)} other top-{TOP_N} games.")
 
-    listings = fetch_listings([g["id"] for g in wish + top], token)
+    levels: dict[str, int] = {}
+    listings = fetch_listings([g["id"] for g in wish + top], token, levels)
+    counts = [sum(1 for v in levels.values() if v == i) for i in range(6)]
+    print("language levels (unknown, 1-5):", counts)
     print(f"{sum(map(len, listings.values()))} euro listings for {len(listings)} games.")
     if not listings:
         print("BGG returned nothing.", file=sys.stderr)
@@ -280,12 +317,12 @@ def main() -> int:
     now = datetime.now(timezone.utc)
     deals_hook = os.environ.get("DISCORD_DEALS_WEBHOOK_URL") or webhook
     for games, hook, label in ((wish, webhook, "wishlist"), (top, deals_hook, f"top {TOP_N}")):
-        matches = find_matches(games, listings, seen, now)
+        matches = find_matches(games, listings, seen, now, levels)
         print(f"{label}: {len(matches)} new")
         for m in matches:
             typ = f"~€{m['typical']:.0f}" if m["typical"] else "?"
             print(f"  €{m['price']:.2f} (max {m['game'].get('max_price')}, typical {typ}) "
-                  f"{m['game']['name']} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
+                  f"{m['game']['name']} | lang {m['level']}{' FOREIGN' if m['foreign'] else ''} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
         if label == "wishlist":
             print("  closest recent listings (price minus what you'd pay after shipping):")
             near = [(x["price"] + SHIPPING - g["max_price"], x["price"], g) for g in games
