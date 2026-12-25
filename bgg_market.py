@@ -25,6 +25,7 @@ import re
 import statistics
 import sys
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -53,6 +54,7 @@ MIN_COMPARABLES = 4    # other euro listings needed to know the typical price
 MIN_PRICE = 4.0        # below this it's usually a part or a placeholder
 MAX_AGE_DAYS = 60      # older listings are often long gone
 AUDIT_SAMPLES = 40     # notes per group in a dry run's log
+AUDIT_SEED = 2
 MAX_ALERTS = 20        # per group per run
 BATCH = 20             # BGG's maximum ids per request
 REQUEST_GAP = 5
@@ -70,14 +72,15 @@ NOT_THE_GAME = re.compile(
 NOT_MISSING = re.compile(r"\b(nothing|not|no|none|without|isn't|aren't|nichts|kein|keine)\b[^.!?\n]{0,25}\b(missing|incomplete|fehlt|fehlen)\b", re.I)
 
 # Shipping remarks in the seller's notes (the API has no seller country). Unclear = keep.
-_COUNTRY = (r"(?:(?i:germany|deutschland|german|austria|(?:ö|oe)sterreich|switzerland|schweiz|france|m(?:é|e)tropolitaine"
+_COUNTRY = (r"(?i:germany|deutschlands?|austria|(?:ö|oe)sterreich|switzerland|schweiz|france|m(?:é|e)tropolitaine"
             r"|italy|italia|italien|spain|espa(?:ñ|n)a|spanien|pen(?:í|i)nsula|portugal|poland|polska|polen|belgium"
             r"|belgi(?:ë|e|que)|denmark|danmark|sweden|sverige|norway|finland|suomi|greece|hungary|romania|bulgaria"
-            r"|croatia|slovenia|slovakia|czech(?:ia| republic)?|lithuania|latvia|estonia|ireland|uk|united kingdom)"
-            r"|DE|AT|CH|FR|IT|ES|PT|PL|DK|SE|FI|GR|CZ|HU|D)")
-_ONLY = r"(?i:only|nur|ausschlie(?:ß|ss)lich|solo|s(?:ó|o)lo|solamente|soltanto|seulement|uniquement|just)"
+            r"|croatia|slovenia|slovakia|czech(?:ia| republic)?|lithuania|latvia|estonia|ireland|uk|united kingdom)")
+_CODE = r"(?i:in|to|within|inside|nach|innerhalb|for|für|en|a|à|dans) (?:DE|AT|CH|FR|IT|ES|PT|PL|DK|SE|FI|GR|CZ|HU)"
+_ONLY = r"(?i:only|nur|ausschlie(?:ß|ss)lich|solo|s(?:ó|o)lo|solamente|soltanto|seulement|uniquement|just)(?!\s*(?:€|\d))"
 SHIP_WORD = re.compile(r"ship|send|sent|versand|versend|verschick|env[ií]|spedi|livraison|exp(é|e)di|postage|deliver", re.I)
-ONE_COUNTRY = re.compile(rf"\b{_ONLY}\b[^.!?;,]{{0,25}}\b{_COUNTRY}\b|\b{_COUNTRY}\b[ -]{{0,3}}{_ONLY}\b")
+ONE_COUNTRY = re.compile(rf"\b{_ONLY}\b[^.!?;,]{{0,25}}\b(?:{_COUNTRY}|{_CODE})\b"
+                         rf"|\b(?:{_COUNTRY}|DE|CH|AT|GR|PL)\b[ -]{{0,3}}{_ONLY}\b")
 NO_ABROAD = re.compile(r"\b(no|not|kein(en)?|don't|won't) [^.!?;,]{0,20}(international|abroad|ausland)"
                        r"|\b(international|abroad|ausland)\w* (shipping )?(not|nicht)\b", re.I)
 PICKUP_ONLY = re.compile(
@@ -95,21 +98,26 @@ REACHES_NL = re.compile(r"\b((?i:europ\w*|worldwide|weltweit|anywhere)|EU|UE)\b"
 _LANG = (r"(?:german|italian|spanish|french|polish|czech|hungarian|portuguese|greek|russian|danish|swedish|finnish"
          r"|romanian|bulgarian|slovak|chinese|japanese|korean|deutsche?[rsn]?|italian[oa]|español[a]?|espanol|castellano"
          r"|français[e]?|francais[e]?|polski|polska|dutch|nederlands[e]?)")
-_LANG_NOUN = (r"(?:edition|version|languages?|copy|print(?:ing)?|rules|rulebook|text|sprachen?|ausgabe|auflage|spiel"
+_LANG_NOUN = (r"(?:edition|editie|version|l[ae]n(?:gu)?ages?|copy|print(?:ing)?|rules|rulebook|text|sprachen?|ausgabe|auflage|spiel"
               r"|edizione|versione|lingua|edici[oó]n|versi[oó]n|idioma|édition|langue|wersja|only)")
-FOREIGN = re.compile(rf"\b{_LANG}\b[ -]{{0,2}}(?:\w+ )?{_LANG_NOUN}\b|\b{_LANG_NOUN}\b[ :(=-]{{0,4}}(?:(?:is|in|are|en|auf|ist) )?{_LANG}\b"
+_LANG_CODE = r"(?-i:DE|GER|IT|ITA|FR|VF|ES|ESP|PL|NL)"
+FOREIGN = re.compile(rf"\b{_LANG}\b[ -]{{0,2}}(?:\w+ )?{_LANG_NOUN}\b"
+                     rf"|\b{_LANG_NOUN}\b[ :(=-]{{0,4}}(?:(?:is|in|are|en|auf|ist) )?{_LANG}\b"
+                     rf"|\b{_LANG_CODE}[ -]{_LANG_NOUN}\b|\b{_LANG_NOUN}[ -]{_LANG_CODE}\b"
                      rf"|\b(?:in|auf|en) (?:italiano|deutsch|español|castellano|français|francais|german|italian|spanish|french|polish)\b"
                      rf"|^\W*{_LANG}\W*$", re.I)
-ENGLISH = re.compile(r"\b(english|englisch\w*|ingles[ei]?|inglés|anglais\w*|engels\w*|multi-?\s?(language|lingual)"
-                     r"|language[ -]?independent|sprach(neutral|unabhängig))\b|\b(?-i:EN|ENG)\b", re.I)
+# "EN" counts as English, but not the Spanish/French word in capitals ("CARTAS EN ESPAÑOL").
+ENGLISH = re.compile(r"\b(?:english|englisch\w*|ingles[ei]?|inglés|anglais\w*|engels\w*|multi-?\s?(?:language|lingual)"
+                     r"|language[ -]?independent|sprach(?:neutral|unabhängig))\b"
+                     r"|\b(?-i:ENG?)\b(?!\s+(?!VERSION|EDITION|COPY|KS)(?-i:[A-ZÀ-Ý]{2,}))", re.I)
 
 
 # BGG's language dependence poll: 1 no text, 2 a little (easy to memorise), 3 moderate,
 # 4 extensive, 5 unplayable in another language. 0 = too few votes.
 LANG_OK = 2            # up to this level, copies in other languages are kept
 LANG_MIN_VOTES = 5
-LANG_TEXT = {1: "no text in the game", 2: "very little text in the game", 3: "some text in the game",
-             4: "a lot of text in the game", 5: "unplayable in another language"}
+LANG_TEXT = {1: "No text in the game", 2: "Very little text in the game", 3: "there's some text in the game",
+             4: "there's a lot of text in the game", 5: "it's unplayable in the wrong language"}
 
 
 def language_level(item) -> int:
@@ -125,49 +133,75 @@ def language_level(item) -> int:
     return 0
 
 
-# Words that give away the language a note is written in. Words English shares are left out.
+# Words that give away the language a note is written in. Left out: words English notes use too
+# (solo, non, come, per, extension) and parts of game names (Ark Nova).
 NOTE_WORDS = {
-    "German": """und der das ist nicht mit für von auf ein eine einen einem einer wurde wird werden sind auch nur noch
-        aber oder bei aus zum zur vom beim ich mir wir sie es sich gespielt gespielte bespielt ungespielt unbespielt
-        neuwertig neuwertiger neuwertigem zustand sehr guter guten gutem gute gut vollständig vollständiges komplett
-        versand versandkosten abholung selbstabholer verkaufe verkauft verkauf originalverpackt originalverpackung
-        ovp neu neues neue spiel spiele brettspiel karten gesleevt gesleeved leichte leicht gebrauchsspuren inkl
-        inklusive erweiterung nichtraucherhaushalt tierfreier privatverkauf rücknahme garantie einmal zweimal
-        mal alle alles keine kein käufer trägt zzgl schachtel deckel ungeöffnet eingeschweißt folie bitte""",
-    "Italian": """il lo gli di che non con per una sono è della dello degli delle nuovo nuova usato usata gioco giochi
-        completo completa condizioni ottime ottimo buone spedizione spese mai giocato giocata vendo perfette perfetto
-        perfetta carte scatola imbustate imbustato sigillato sigillata espansione espansioni ancora solo volta volte
-        qualche alcuni come edizione incluse incluso ritiro mano prezzo""",
-    "French": """le les des est avec pour une dans pas très état jeu neuf neuve boîte boite joué jouée jouer jamais
-        envoi frais livraison règles cartes extension extensions sous blister bon bonne comme fois quelques vends
-        sont mais remise propre complet complète protégées et du""",
-    "Spanish": """el los las con para una es del muy estado juego juegos nuevo nueva completo completa como caja envío
-        envio gastos jugado jugada nunca precintado precintada enfundado enfundadas cartas perfecto vendo solo veces
-        sin desprecintado destroquelado expansión buen y""",
-    "Portuguese": """os uma não com para jogo novo nova como caixa envio portes jogado estado muito nunca selado
-        cartas perfeito vendo vezes em""",
-    "Polish": """nie jest stan gra gry nowa nowy używana karty koszulkach wysyłka odbiór raz razy pudełko idealny
-        bardzo dobry po się w z""",
-    "Dutch": """het een van niet met voor zijn ook maar spel gespeeld gespeelde nieuw nieuwe nieuwstaat compleet
-        verzenden verzendkosten ophalen staat goede zeer eenmaal keer ongespeeld kaarten doos""",
+    "German": """und ist nicht mit für auf einen einem einer wurde wird werden sind auch nur noch nie aber oder bei
+        aus zum zur vom beim ich mir wir sie sich gespielt gespielte bespielt ungespielt unbespielt neuwertig
+        neuwertiger neuwertigem zustand topzustand sehr guter guten gutem gute gut vollständig vollständiges komplett
+        versand versandkosten innerhalb abholung selbstabholer verkaufe verkauft verkauf originalverpackt
+        originalverpackung ovp neu neues neue spiel spiele brettspiel grundspiel karten karton gesleevt gesleeved
+        leichte leicht gebrauchsspuren gebraucht inkl exkl inklusive erweiterung erweiterungen nichtraucherhaushalt
+        tierfreier privatverkauf rücknahme garantie einmal zweimal dreimal mal alle alles keine kein käufer trägt zzgl
+        schachtel deckel ungeöffnet eingeschweißt eingeschweisst folie bitte möglich preis bezahlung überweisung sieht""",
+    "Italian": """sono è della dello degli delle nella nuovo nuova usato usata gioco giochi completo completa condizioni
+        ottime ottimo buone spedizione spese mai giocato giocata giocate vendo perfette perfetto perfetta carte scatola
+        imbustate imbustato sigillato sigillata espansione espansioni ancora volta volte qualche alcuni edizione
+        incluse incluso ritiro prezzo fatta fatto partita partite più questo alla vostra tramite qualsiasi domanda
+        contattatemi contattarci foto""",
+    "French": """avec pour une dans très état jeu neuf neuve boîte boite joué jouée jouer jamais envoi frais livraison
+        règles cartes comme fois quelques vends sont mais remise propre complet complète protégées pièces""",
+    "Spanish": """para muy estado juego juegos nuevo nueva completo completa como caja envío envio envíos gastos jugado
+        jugada nunca precintado precintada enfundado enfundadas cartas perfecto vendo veces desprecintado
+        destroquelado expansión expansiones buen pero incluye partidas todas está están también siempre sus desde hasta
+        cada ciudad mundo""",
+    "Portuguese": """uma não para jogo novo caixa envio portes jogado estado muito nunca cartas perfeito vezes""",
+    "Polish": """nie jest gra gry nowa nowy używana karty koszulkach wysyłka odbiór razy pudełko idealny bardzo dobry
+        się""",
+    "Dutch": """niet voor zijn ook maar spel gespeeld gespeelde nieuw nieuwe nieuwstaat compleet verzenden
+        verzendkosten ophalen staat goede zeer eenmaal keer ongespeeld kaarten doos uitbreiding uitbreidingen alles
+        ik mijn deze bevat volgende spellen geen sporen gebruik hierbij foto""",
 }
 NOTE_WORDS = {lang: set(words.split()) for lang, words in NOTE_WORDS.items()}
-ENGLISH_WORDS = set("""the and is are with of for to in from not this that these played play once twice new condition like
-    very good great excellent perfect box cards shipping ship ships shipped only game games all have has had will would can
-    been some never opened unopened sealed sleeved unpunched punched complete includes included buyer seller price please
-    contact edition version copy still few times but or as on at be it my i you your if no any used unplayed shrink
-    shrinkwrapped wrap missing minor wear corner corners pick up pickup possible smoke free home pet pay pays paid
-    expansion rules language original""".split())
+# Articles and such: they add to the count but prove nothing alone ("El Grande", "Gen Con", "Le Havre").
+WEAK_WORDS = {
+    "German": "der die das des dem den ein eine von es", "Italian": "il lo la gli le di che con una un del i e per non come solo",
+    "French": "le la les des est du un pas sur bon bonne sous et", "Spanish": "el la los las con una un del es sin y por solo lo se",
+    "Portuguese": "os as um do da em", "Polish": "na do po", "Dutch": "het een de van met en om te",
+}
+WEAK_WORDS = {lang: set(words.split()) for lang, words in WEAK_WORDS.items()}
+ENGLISH_WORDS = set("""the and are with of for to from not this that these played play plays once twice new condition like
+    very good great excellent perfect cards shipping ship ships shipped only game games all have has had will would can
+    been some never opened unopened sealed sleeved sleeves unpunched punched complete includes include included
+    including buyer seller price please contact copy still few times but or as on at be it its my you your if any used
+    unplayed shrink shrinkwrapped wrap missing minor wear corner corners pick up pickup possible smoke smoker smoking
+    free home household pet pets pay pays paid payment bank transfer friends family fees fee cost costs postage country
+    ask send sale selling sell available located components minis miniatures painted tokens damage damaged slightly
+    small one two both plus other more most just also than then mint quality rules language organizer inside outside
+    wooden metal coins base core""".split())
+NOT_WORDS = re.compile(r"https?://\S+|www\.\S+|\S+@\S+|\b\S+\.(?:com|net|org|de|it|es|fr|nl|eu)\b\S*", re.I)
 
 
 def notes_language(notes: str) -> str | None:
     """The language a note is written in if that is clearly not English, else None (English, mixed, too short)."""
-    words = re.findall(r"[^\W\d_]+", notes.lower())
+    text = NOT_WORDS.sub(" ", notes)
+    letters = [c for c in text if c.isalpha()]
+    for script, lang in (("GREEK", "Greek"), ("CYRILLIC", "Russian or similar")):
+        if letters and sum(unicodedata.name(c, "").startswith(script) for c in letters) > len(letters) / 2:
+            return lang
+    words = re.findall(r"\b[^\W\d_]+\b", text.lower())   # skips stock codes like IL25-12
     english = sum(w in ENGLISH_WORDS for w in words)
-    hits, lang = max((sum(w in known for w in words), lang) for lang, known in NOTE_WORDS.items())
-    clear = hits >= 2 and hits > 2 * english
-    short = hits == 1 and english == 0 and len(words) <= 6
-    return lang if clear or short else None
+    best, found = 0, None
+    for lang, known in NOTE_WORDS.items():
+        strong = sum(w in known for w in words)
+        weak = [w for w in words if w in WEAK_WORDS[lang]]
+        hits = strong + len(weak)
+        long_text = len(words) >= 10 and len(set(weak)) >= 3 and english == 0
+        if (strong or long_text) and hits > best:
+            best, found = hits, lang
+    clear = best >= 2 and best > 2 * english
+    short = best == 1 and english == 0 and len(words) <= 6
+    return found if clear or short else None
 
 
 def language_check(level: int, notes: str) -> tuple[str | None, str]:
@@ -178,15 +212,15 @@ def language_check(level: int, notes: str) -> tuple[str | None, str]:
     """
     text = LANG_TEXT.get(level)
     if 1 <= level <= LANG_OK:
-        return None, f"🌐 {text.capitalize()}: any language works, only the rulebook may differ"
+        return None, f"🌐 {text}: any language works, only the rulebook may differ"
     if ENGLISH.search(notes):
-        return None, ""
+        return None, "⚠️ Mentions English and another language: check which copy it is" if FOREIGN.search(notes) else ""
     if FOREIGN.search(notes):
         return "not an English copy", ""
     written = notes_language(notes)
     if written:
         return f"note is in {written}, so probably not an English copy", ""
-    return None, f"⚠️ Language not stated and {text}: ask first" if text else "⚠️ Language not stated: ask first"
+    return None, f"⚠️ Language not stated, and {text}: ask first" if text else "⚠️ Language not stated: ask first"
 
 
 def key(name: str) -> str:
@@ -372,14 +406,19 @@ def main() -> int:
         return 1
 
     if os.environ.get("AUDIT") == "1":   # dry runs: how the filters judge all listings, with samples
+        rules = {"not an English copy": FOREIGN, "outside Europe": FROM_OUTSIDE, "pickup only": PICKUP_ONLY,
+                 "no international shipping": NO_ABROAD, "one country only": ONE_COUNTRY}
         groups: dict[str, set] = {}
         for gid, ls in listings.items():
             for n in {x["notes"] for x in ls if x["notes"]}:
                 why, line = language_check(levels.get(gid, 0), n)
-                groups.setdefault(why or shipping_problem(n) or f"KEEP {line[:2]}", set()).add(n[:140])
+                why = why or shipping_problem(n) or f"KEEP {line[:20]}"
+                hit = rules[why].search(n) if why in rules else None
+                start = max(0, hit.start() - 60) if hit else 0
+                groups.setdefault(why, set()).add(n[start:start + 150])
         for why, notes in sorted(groups.items()):
             print(f"AUDIT {len(notes)} x {why}")
-            for n in random.Random(1).sample(sorted(notes), min(AUDIT_SAMPLES, len(notes))):
+            for n in random.Random(AUDIT_SEED).sample(sorted(notes), min(AUDIT_SAMPLES, len(notes))):
                 print(f"AUDIT   {why} | {n}")
 
     now = datetime.now(timezone.utc)
