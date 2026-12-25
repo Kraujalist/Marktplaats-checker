@@ -39,6 +39,7 @@ TOP_N = 150
 SHIPPING = 10.0        # assumed shipping in euros
 DEAL_RATIO = 0.6       # top 150: at most 60% of the typical price, shipping included in both
 WISH_RATIO = 0.7       # wishlist: also alert at 70% of the typical price, even above your max
+OVER_MAX_LIMIT = 80.0  # ...but never above this price
 TYPICAL_DAYS = 365     # typical price: only listings from the past year
 MIN_COMPARABLES = 4    # other euro listings needed to know the typical price
 MIN_PRICE = 4.0        # below this it's usually a part or a placeholder
@@ -91,7 +92,7 @@ FOREIGN = re.compile(rf"\b{_LANG}\b[ -]{{0,2}}(?:\w+ )?{_LANG_NOUN}\b|\b{_LANG_N
                      rf"|\b(?:in|auf|en) (?:italiano|deutsch|español|castellano|français|francais|german|italian|spanish|french|polish)\b"
                      rf"|^\W*{_LANG}\W*$", re.I)
 ENGLISH = re.compile(r"\b(english|englisch\w*|ingles[ei]?|inglés|anglais\w*|engels\w*|multi-?\s?(language|lingual)"
-                     r"|language[ -]?independent|sprach(neutral|unabhängig))\b|\b(EN|ENG)\b", re.I)
+                     r"|language[ -]?independent|sprach(neutral|unabhängig))\b|\b(?-i:EN|ENG)\b", re.I)
 
 
 def is_foreign(notes: str) -> bool:
@@ -202,7 +203,7 @@ def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime) -
             typical = statistics.median(others) if len(others) >= MIN_COMPARABLES else None
             if g.get("max_price") is not None:
                 ok = total <= g["max_price"] or (
-                    typical is not None and total <= WISH_RATIO * (typical + SHIPPING))
+                    typical is not None and x["price"] <= OVER_MAX_LIMIT and total <= WISH_RATIO * (typical + SHIPPING))
             else:
                 ok = typical is not None and total <= DEAL_RATIO * (typical + SHIPPING)
             if not ok or (now - x["date"]).days > MAX_AGE_DAYS:
