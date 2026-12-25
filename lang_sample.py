@@ -1,5 +1,6 @@
-"""Temporary: sample real ads to see how Marktplaats sellers state the language. Read-only, posts nothing."""
-import csv, json, os, random, re, time
+"""Temporary: sample real ads to see how Marktplaats sellers state the language. Read-only, posts nothing.
+Light on purpose: about as many requests as one normal check, 4 s apart, and it stops at the first refusal."""
+import csv, json, os, re, sys, time
 import requests
 import xml.etree.ElementTree as ET
 import bgg_market as bm, deals, watch
@@ -7,82 +8,70 @@ import bgg_market as bm, deals, watch
 token, user = os.environ["BGG_TOKEN"], os.environ["BGG_USERNAME"]
 s = requests.Session(); s.headers.update({"User-Agent": watch.USER_AGENT, "Accept": "application/json"})
 mask = lambda t: re.sub(r"\S+@\S+", "<mail>", re.sub(r"\+?\d[\d \-]{6,}\d", "<nr>", t))
+asked = 0
 
-def levels_for(ids):
-    out = {}
-    for i in range(0, len(ids), 20):
-        r = None
-        for a in range(5):
-            r = requests.get(bm.THING_URL, params={"id": ",".join(ids[i:i+20])}, timeout=90,
-                             headers={"Authorization": f"Bearer {token}", "User-Agent": watch.USER_AGENT})
-            if r.status_code == 200: break
-            time.sleep(6 * (a + 1))
-        for item in ET.fromstring(r.content).findall("item"):
-            out[item.get("id")] = bm.language_level(item)
-        time.sleep(5)
-    return out
+def search(q, **kw):
+    global asked
+    asked += 1
+    try:
+        ads = watch.search_marktplaats(q, s, verbose=False, **kw)
+    except requests.HTTPError as e:
+        print(f"REFUSED after {asked} requests: {e.response.status_code}; stopping"); sys.exit(0)
+    time.sleep(4)
+    return ads
 
 games = deals.load_games()
 aliases, by_word = deals.build_index(games)
 with deals.BGG_TOP_FILE.open(encoding="utf-8") as f:
     ranked = [{"id": r["id"], "name": r["name"], "rank": int(r["rank"])} for r in csv.DictReader(f)]
-wish_all = watch.merge_games(watch.fetch_wishlist(user, token), watch.load_games_file())
-by_key = {bm.key(g["name"]): g["id"] for g in ranked[::-1]}
-for g in wish_all:
-    g["id"] = g["id"] or by_key.get(bm.key(g["name"]))
-print("wishlist without id:", [g["name"] for g in wish_all if not g["id"]])
+wish = bm.wishlist_games(watch.fetch_wishlist(user, token), watch.load_games_file(), ranked)
+HEAVY = ["Arkham Horror", "Pandemic Legacy", "Gloomhaven", "Dune: Imperium", "Everdell", "Mansions of Madness", "Descent",
+         "Eldritch Horror", "Robinson Crusoe", "Dominion", "Agricola", "Root", "Villainous", "Scythe", "Viticulture", "Codenames"]
+info = {}
+ids = sorted({g["id"] for g in wish} | {g["id"] for g in games[:300]})
+for i in range(0, len(ids), 20):
+    for a in range(5):
+        r = requests.get(bm.THING_URL, params={"id": ",".join(ids[i:i+20]), "versions": 1}, timeout=90,
+                         headers={"Authorization": f"Bearer {token}", "User-Agent": watch.USER_AGENT})
+        if r.status_code == 200: break
+        time.sleep(6 * (a + 1))
+    for item in ET.fromstring(r.content).findall("item"):
+        langs = {l.get("value") for l in item.findall("versions/item/link[@type='language']")}
+        nl = [v.find("canonicalname").get("value") for v in item.findall("versions/item")
+              if any(l.get("value") == "Dutch" for l in v.findall("link[@type='language']")) and v.find("canonicalname") is not None]
+        info[item.get("id")] = {"name": item.find("name").get("value"), "level": bm.language_level(item),
+                                "langs": sorted(langs), "nl": sorted(set(nl))[:4]}
+    time.sleep(5)
+print("INFO|" + json.dumps(info, ensure_ascii=False))
+print("wish levels:", {g["name"]: info.get(g["id"], {}).get("level") for g in wish})
 
-rows = []   # (source, game name, id, ad)
-# (a) newest ads, as the deal scanner sees them
-newest = {}
+shown = set()
+def show(src, a, name="", gid=""):
+    if a["id"] in shown: return
+    shown.add(a["id"])
+    print("S|" + json.dumps({"src": src, "game": name, "id": gid, "level": info.get(gid, {}).get("level"), "price": a["price"],
+        "type": a["price_type"], "title": a["title"], "short": mask(a["description"]), "ad": a["id"]}, ensure_ascii=False))
+
+pages = []
+for g in [g for g in wish if info.get(g["id"], {}).get("level", 0) not in (1, 2)]:
+    for a in search(g["name"].split(":")[0]):
+        if watch.title_matches(g["name"].split(":")[0], a["title"]) and not watch.is_excluded(a["title"]):
+            show("wish", a, g["name"], g["id"]); pages.append(a)
+for name in HEAVY:
+    for a in search(name):
+        if watch.title_matches(name, a["title"]) and not watch.is_excluded(a["title"]):
+            show("heavy", a, name); pages.append(a)
 for q in deals.SCAN_QUERIES:
-    for page in range(6):
-        ads = watch.search_marktplaats(q, s, limit=100, offset=page * 100, verbose=False)
-        newest.update({a["id"]: a for a in ads}); time.sleep(2)
-print("newest ads:", len(newest))
-for a in newest.values():
-    hit = deals.identify(a["title"], aliases, by_word)
-    if hit and not deals.is_spinoff(a["title"], hit[1]) and not deals.extra_words(a["title"], hit[1]) and not deals.not_the_game(a["title"]):
-        rows.append(("new", hit[0]["name"], hit[0]["id"], a))
-# (b) wishlist games
-for g in wish_all:
-    try: ads = watch.search_marktplaats(g["query"], s, verbose=False)
-    except Exception as e: print("  !", g["name"], e); continue
-    for a in ads:
-        if watch.title_matches(g["query"], a["title"]) and not watch.is_excluded(a["title"]):
-            rows.append(("wish", g["name"], g["id"], a))
-    time.sleep(2)
-lv = levels_for(sorted({r[2] for r in rows if r[2]} | {g["id"] for g in games[:300]}))
-# (c) games in the top 300 where the text matters
-heavy = [g for g in games[:300] if lv.get(g["id"], 0) >= 3]
-print("top-300 games by level:", [sum(1 for g in games[:300] if lv.get(g["id"]) == i) for i in range(6)])
-random.Random(1).shuffle(heavy)
-for g in heavy[:90]:
-    text = deals.search_text(g["name"])
-    try: ads = watch.search_marktplaats(text, s, verbose=False)
-    except Exception as e: print("  !", text, e); continue
-    for a in ads:
-        if deals.title_has(text, a["title"]) and not watch.is_excluded(a["title"]) and not deals.not_the_game(a["title"]):
-            rows.append(("heavy", g["name"], g["id"], a))
-    time.sleep(2)
-# raw data of one search, to look for a language attribute
-raw = s.get(watch.MP_SEARCH_URL, params={"l1CategoryId": 1099, "l2CategoryId": 1233, "limit": 5, "query": "arkham horror"}, timeout=30).json()
-for l in raw.get("listings", [])[:4]:
-    print("RAW", json.dumps({k: l.get(k) for k in ("title", "attributes", "extendedAttributes", "traits", "verticals")}, ensure_ascii=False)[:900])
-print("FACETS", json.dumps([{k: f.get(k) for k in ("key", "label", "type")} for f in raw.get("facets", [])], ensure_ascii=False)[:1500])
-
-done, full_left = set(), 260
-order = {"wish": 0, "heavy": 1, "new": 2}
-rows.sort(key=lambda r: order[r[0]])
-page_attr = 0
-for src, name, gid, a in rows:
-    if (a["id"], gid) in done: continue
-    done.add((a["id"], gid))
-    level = lv.get(gid, 0)
-    full, how = "", ""
-    if level not in (1, 2) and full_left > 0:
-        full_left -= 1
-        full, how = deals.full_description(a, s); time.sleep(1)
-    print("S|" + json.dumps({"src": src, "game": name, "id": gid, "level": level, "price": a["price"], "type": a["price_type"],
-        "title": a["title"], "short": mask(a["description"]), "full": mask(re.sub(r"\s+", " ", full))[:3000], "how": how}, ensure_ascii=False))
-print("rows:", len(done), "pages read:", 260 - full_left)
+    for page in range(3):
+        for a in search(q, limit=100, offset=page * 100):
+            hit = deals.identify(a["title"], aliases, by_word)
+            show("new", a, hit[0]["name"] if hit else "", hit[0]["id"] if hit else "")
+# Full text of some ads that were cut off, spread over the games
+cut = [a for a in pages if len(a["description"]) >= 180]
+for a in cut[:: max(1, len(cut) // 22)][:22]:
+    asked += 1
+    full, how = deals.full_description(a, s)
+    print("F|" + json.dumps({"title": a["title"], "short": mask(a["description"]), "how": how,
+                             "full": mask(re.sub(r"\s+", " ", full))[:4000]}, ensure_ascii=False))
+    time.sleep(4)
+print("requests to Marktplaats:", asked, "ads:", len(shown))
