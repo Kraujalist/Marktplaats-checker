@@ -75,5 +75,7 @@ or at most 70% of the typical euro price) and BGG's top 150 (at most 60% of
 the typical euro price on BGG, shipping included). Ranks 151-1000 are
 checked once a day (from rank 501: at most 50%), with at most 20 alerts a day. Listings older than 60 days are ignored.
 Settings are at the top of the file.
-Copies described as non-English are skipped, unless BGG's language dependence poll says the game
-has little or no text. Alerts warn when the language isn't stated and it matters.
+Language: BGG's language dependence poll comes first. If the game has little or no text, any copy is
+fine and the note's language is ignored. Otherwise copies described as non-English are skipped, and so
+are notes written in German, Italian, French, Spanish, Polish or Russian that don't mention English.
+If the language is unclear, the alert says so.
