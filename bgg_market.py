@@ -17,7 +17,6 @@ DISCORD_DEALS_WEBHOOK_URL (top 150; falls back to the first), DISCORD_USER_ID, D
 
 from __future__ import annotations
 
-import csv
 import html
 import os
 import random
@@ -36,8 +35,8 @@ import requests
 
 import deals
 import watch
+from language import LANG_OK, LANG_TEXT, THING_URL, language_level
 
-THING_URL = "https://boardgamegeek.com/xmlapi2/thing"
 SEEN_FILE = Path(__file__).with_name("bgg_market_seen.json")
 TOP_N = 150
 WIDE_N = 1000          # ranks 151-1000: once a day, in the first run after BGG's daily update
@@ -110,27 +109,6 @@ FOREIGN = re.compile(rf"\b{_LANG}\b[ -]{{0,2}}(?:\w+ )?{_LANG_NOUN}\b"
 ENGLISH = re.compile(r"\b(?:english|englisch\w*|ingles[eai]?|inglés|inglês|anglais\w*|engels\w*|angielsk\w*|anglick\w*|αγγλικ\w*|английск\w*|multi-?\s?(?:language|lingual)"
                      r"|language[ -]?independent|sprach(?:neutral|unabhängig))\b"
                      r"|\b(?-i:ENG?)\b(?!\s+(?!VERSION|EDITION|COPY|KS)(?-i:[A-ZÀ-Ý]{2,}))", re.I)
-
-
-# BGG's language dependence poll: 1 no text, 2 a little (easy to memorise), 3 moderate,
-# 4 extensive, 5 unplayable in another language. 0 = too few votes.
-LANG_OK = 2            # up to this level, copies in other languages are kept
-LANG_MIN_VOTES = 5
-LANG_TEXT = {1: "No text in the game", 2: "Very little text in the game", 3: "there's some text in the game",
-             4: "there's a lot of text in the game", 5: "it's unplayable in the wrong language"}
-
-
-def language_level(item) -> int:
-    results = item.findall("poll[@name='language_dependence']/results/result")
-    votes = [int(r.get("numvotes") or 0) for r in results]
-    if len(votes) != 5 or sum(votes) < LANG_MIN_VOTES:
-        return 0
-    half, running = sum(votes) / 2, 0          # median vote; results are ordered from 1 to 5
-    for level, v in enumerate(votes, 1):
-        running += v
-        if running >= half:
-            return level
-    return 0
 
 
 # Words that give away the language a note is written in. Left out: words English notes use too
@@ -245,16 +223,8 @@ def key(name: str) -> str:
 def wishlist_games(bgg: list[dict], extra: list[dict], ranked: list[dict]) -> list[dict]:
     """Wishlist games with BGG ids; games.txt prices win. Ids come from the wishlist or ranking."""
     out = {g["id"]: dict(g) for g in bgg}
-    by_name = {}
-    for g in ranked[::-1] + bgg:       # better rank and wishlist win on equal names
-        by_name[key(g["name"])] = g
     for g in extra:
-        hit = by_name.get(key(g["name"]))
-        if not hit:
-            # "Eclipse Second Dawn" -> "Eclipse: Second Dawn for the Galaxy": wishlist only.
-            want = set(watch.key_words(g["name"]))
-            near = [b for b in bgg if want and want <= set(watch.key_words(b["name"]))]
-            hit = near[0] if len(near) == 1 else None
+        hit = watch.find_on_bgg(g["name"], bgg, ranked)
         if not hit:
             print(f"  ! no BGG id found for games.txt entry: {g['name']}")
             continue
@@ -398,8 +368,7 @@ def main() -> int:
         print("Set BGG_TOKEN, BGG_USERNAME and DISCORD_WEBHOOK_URL (or DRY_RUN=1).", file=sys.stderr)
         return 2
 
-    with deals.BGG_TOP_FILE.open(encoding="utf-8") as f:
-        ranked = [{"id": r["id"], "name": r["name"], "rank": int(r["rank"])} for r in csv.DictReader(f)]
+    ranked = watch.load_ranked()
     wish = wishlist_games(watch.fetch_wishlist(user, token), watch.load_games_file(), ranked)
     owned = {key(n) for n in deals.load_name_list(watch.GAMES_FILE.with_name("skip.txt"))}
     wish_ids = {g["id"] for g in wish}

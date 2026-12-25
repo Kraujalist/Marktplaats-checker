@@ -14,7 +14,7 @@ when a game shows up at or under your max price. Each listing is only sent once.
    - with a custom search text: `max: 25 | q: splendor duel`
    
    Games without `max:` default to €15 (change `DEFAULT_MAX_PRICE` in watch.py).
-4. **GitHub repo**: create a **private** repo and upload `watch.py` and
+4. **GitHub repo**: create a **private** repo and upload `watch.py`, `language.py` and
    `.github/workflows/daily.yml`.
 5. **Secrets**: in the repo, go to *Settings → Secrets and variables → Actions → New repository secret*
    and add:
@@ -51,6 +51,17 @@ BGG_USERNAME=you BGG_TOKEN=xxx DRY_RUN=1 python watch.py
   so it can break if they change it. If GitHub's servers get blocked, run it on your own
   machine with cron instead.
 - First run: everything currently listed under your price gets sent once.
+
+## Language check (Marktplaats alerts)
+
+`language.py` checks the game first and the copy second, for the wishlist checker and the deal scanner:
+
+- BGG's language dependence poll says the game has little or no text: any copy is fine.
+- The text matters: copies the ad describes as Dutch, German, French etc. are skipped. "999 Games",
+  "White Goblin" and "Clipper" count as Dutch, because those publishers make Dutch editions.
+- The ad doesn't say: you still get the alert. It says "probably Dutch" if BGG lists a Dutch edition
+  of the game, and "probably English" if not.
+- Too few votes on BGG, or BGG doesn't answer: nothing is skipped, the alert says so.
 
 ## Deal scanner (games not on your wishlist)
 

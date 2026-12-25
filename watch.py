@@ -26,6 +26,7 @@ Environment variables:
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
@@ -40,11 +41,14 @@ from pathlib import Path
 
 import requests
 
+import language  # how much text a game has, and which language an ad says the copy is in
+
 BGG_COLLECTION_URL = "https://boardgamegeek.com/xmlapi2/collection"
 MP_SEARCH_URL = "https://www.marktplaats.nl/lrp/api/search"
 MP_BASE = "https://www.marktplaats.nl"
 SEEN_FILE = Path(__file__).with_name("seen.json")
 GAMES_FILE = Path(__file__).with_name("games.txt")
+BGG_TOP_FILE = Path(__file__).with_name("bgg_top.csv")  # BGG's ranking, refreshed weekly by deals.py
 
 # Marktplaats category: Hobby en Vrije tijd (1099) > Gezelschapsspellen | Bordspellen (1233).
 L1_CATEGORY_ID = 1099
@@ -197,6 +201,25 @@ def merge_games(bgg: list[dict], extra: list[dict]) -> list[dict]:
     return list(merged.values())
 
 
+def load_ranked() -> list[dict]:
+    try:
+        with BGG_TOP_FILE.open(encoding="utf-8") as f:
+            return [{"id": r["id"], "name": r["name"], "rank": int(r["rank"])} for r in csv.DictReader(f)]
+    except FileNotFoundError:
+        return []
+
+
+def find_on_bgg(name: str, wishlist: list[dict], ranked: list[dict]) -> dict | None:
+    """The BGG game a games.txt name refers to: the same words (wishlist first, then the best rank), or the
+    only wishlist game with all of them ("Eclipse Second Dawn" -> "Eclipse: Second Dawn for the Galaxy")."""
+    want = set(key_words(name))
+    if not want:
+        return None
+    same = [g for g in wishlist + ranked if set(key_words(g["name"])) == want]
+    near = [g for g in wishlist if want <= set(key_words(g["name"]))]
+    return same[0] if same else near[0] if len(near) == 1 else None
+
+
 # ---------------------------------------------------------------- Marktplaats
 
 def search_marktplaats(
@@ -342,7 +365,7 @@ def post_to_discord(webhook: str, matches: list[dict], summary: str) -> None:
         embed = {
             "title": m["title"][:256],
             "url": m["url"],
-            "description": price_line + "\n" + " · ".join(details),
+            "description": "\n".join(filter(None, [price_line, " · ".join(details), m.get("language")])),
             "color": color,
             "timestamp": run_time,  # shown in each card's footer, in your local time
         }
@@ -412,11 +435,17 @@ def main() -> int:
                 continue
             if is_excluded(lst["title"]):
                 continue
-            new_matches.append({**lst, "game": g["name"], "max_price": g["max_price"], "usual": usual})
+            new_matches.append({**lst, "game": g["name"], "bgg_id": g["id"], "max_price": g["max_price"], "usual": usual})
             print(f"    match: €{lst['price']:.2f} [cat {lst.get('category')}] {lst['title'][:60]}")
             seen.add(lst["id"])
         print(f"  {g['name']} (≤ €{g['max_price']:.0f}): {len(listings)} listings checked")
         time.sleep(2)  # be polite
+
+    # The language only matters for games with text, so BGG is asked about these games first.
+    ranked = load_ranked() if new_matches else []
+    for m in new_matches:
+        m["bgg_id"] = m["bgg_id"] or (find_on_bgg(m["game"], bgg_games, ranked) or {}).get("id")
+    new_matches = language.check_ads(new_matches, token)
 
     n_games_hit = len({m["game"] for m in new_matches})
     summary = build_summary(len(new_matches), n_games_hit, len(watched), n_failed)
@@ -424,7 +453,7 @@ def main() -> int:
     if dry_run:
         print(summary)
         for m in new_matches:
-            print(f"  €{m['price']:.2f}  {m['title']}  {m['url']}")
+            print(f"  €{m['price']:.2f}  {m['title']}  {m['url']}  {m.get('language', '')}")
     elif new_matches or (SEND_EMPTY_SUMMARY and amsterdam_hour() >= EMPTY_SUMMARY_FROM_HOUR):
         post_to_discord(webhook, new_matches, summary)
 

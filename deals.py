@@ -13,6 +13,7 @@ Games in games.txt (wishlist, handled by watch.py) and skip.txt (games you own) 
 Environment variables:
     DISCORD_DEALS_WEBHOOK_URL  webhook for deal alerts (falls back to DISCORD_WEBHOOK_URL)
     DISCORD_USER_ID            optional, who to ping (default @everyone)
+    BGG_TOKEN                  optional, to check how much text a game has (see language.py)
     DRY_RUN=1                  print instead of posting, and don't save state
 """
 
@@ -33,10 +34,11 @@ from pathlib import Path
 
 import requests
 
+import language
 import watch  # shared Marktplaats search, matching and Discord helpers
 
 HERE = Path(__file__).parent
-BGG_TOP_FILE = HERE / "bgg_top.csv"
+BGG_TOP_FILE = watch.BGG_TOP_FILE
 BGG_TOP_DATE_FILE = HERE / "bgg_top.date"
 SKIP_FILE = HERE / "skip.txt"
 SEEN_FILE = HERE / "deals_seen.json"
@@ -497,6 +499,8 @@ def post_deals(webhook: str, deals: list[dict]) -> None:
                 f"[{g['name']}](https://boardgamegeek.com/boardgame/{g['id']}) ({g['year']}) · "
                 f"BGG #{g['rank']} · ★{g['average']:.1f}"
             )
+            if d.get("language"):
+                lines.append(d["language"])
         else:
             contents = d.get("contents") or []
             if contents:
@@ -664,7 +668,8 @@ def main() -> int:
             bid = " bid" if lst["price_type"] in BID_TYPES else ""
             print(f"  {'DEAL' if ok else '    '} €{price:.2f}{bid} vs {usual} | #{game['rank']} {game['name']} | {title[:60]}")
             if ok:
-                deals.append({**lst, "kind": "game", "game": game, "median": median, "n": n, "shop": shop, "shop_url": shop_url})
+                deals.append({**lst, "kind": "game", "game": game, "bgg_id": game["id"], "median": median, "n": n,
+                              "shop": shop, "shop_url": shop_url})
             seen[lst["id"]] = [price, now, 1]
         elif LOTS_ENABLED and is_lot(title) and price <= LOT_MAX_PRICE:
             desc, _ = full_description(lst, session)
@@ -678,6 +683,8 @@ def main() -> int:
             deals.append({**lst, "kind": "lot", "contents": contents})
             seen[lst["id"]] = [price, now, 1]
 
+    deals = (language.check_ads([d for d in deals if d["kind"] == "game"], os.environ.get("BGG_TOKEN"))
+             + [d for d in deals if d["kind"] == "lot"])
     print(f"{n_new} new listings judged (the rest were judged before, had no price, or were excluded). "
           f"Recognised {n_matched} top-{TOP_N} games; {len(deals)} alerts; "
           f"{max_lookups - budget[0]} price lookups; {MAX_SHOP_LOOKUPS - shop_budget[0]} shop-price lookups.")
