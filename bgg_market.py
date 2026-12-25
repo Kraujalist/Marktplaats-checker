@@ -260,7 +260,7 @@ def post(webhook: str, matches: list[dict], label: str) -> None:
         desc = f"{line}\n{cond} · listed {m['date']:%d %b %Y}"
         text = LANG_TEXT.get(m["level"])
         if m["foreign"]:
-            desc += f"\n🌐 Not in English, but {text} (rulebook too: look for an English PDF)"
+            desc += f"\n🌐 Not in English, but {text} (you may need an English rules PDF)"
         elif ENGLISH.search(m["notes"]):
             pass
         elif m["level"] > LANG_OK:
