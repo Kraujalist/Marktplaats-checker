@@ -67,14 +67,6 @@ weekly from a public daily snapshot of BGG's rankings), and alerts when a listin
   go to the normal webhook.
 - Test without posting: Actions → Deal scanner → Run workflow → tick "dry run".
 
-## Vinted quick links
-
-Once a day, with the evening run (21:00), the wishlist checker posts one message with a
-Vinted search link per wishlist game: Vinted's board games category, capped at that game's
-max price. The script only builds links and never contacts Vinted, because Vinted's terms
-forbid bots and scraping and its search API blocks scripts. Turn it off with
-`VINTED_LINKS = False` in `watch.py`.
-
 ## BGG marketplace
 
 `bgg_market.py` runs after every Marktplaats check and reads euro listings from BGG's official
