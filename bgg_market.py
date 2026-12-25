@@ -20,6 +20,7 @@ from __future__ import annotations
 import csv
 import html
 import os
+import random
 import re
 import statistics
 import sys
@@ -51,6 +52,7 @@ TYPICAL_DAYS = 365     # typical price: only listings from the past year
 MIN_COMPARABLES = 4    # other euro listings needed to know the typical price
 MIN_PRICE = 4.0        # below this it's usually a part or a placeholder
 MAX_AGE_DAYS = 60      # older listings are often long gone
+AUDIT_SAMPLES = 40     # notes per group in a dry run's log
 MAX_ALERTS = 20        # per group per run
 BATCH = 20             # BGG's maximum ids per request
 REQUEST_GAP = 5
@@ -123,8 +125,68 @@ def language_level(item) -> int:
     return 0
 
 
-def is_foreign(notes: str) -> bool:
-    return bool(FOREIGN.search(notes)) and not ENGLISH.search(notes)
+# Words that give away the language a note is written in. Words English shares are left out.
+NOTE_WORDS = {
+    "German": """und der das ist nicht mit für von auf ein eine einen einem einer wurde wird werden sind auch nur noch
+        aber oder bei aus zum zur vom beim ich mir wir sie es sich gespielt gespielte bespielt ungespielt unbespielt
+        neuwertig neuwertiger neuwertigem zustand sehr guter guten gutem gute gut vollständig vollständiges komplett
+        versand versandkosten abholung selbstabholer verkaufe verkauft verkauf originalverpackt originalverpackung
+        ovp neu neues neue spiel spiele brettspiel karten gesleevt gesleeved leichte leicht gebrauchsspuren inkl
+        inklusive erweiterung nichtraucherhaushalt tierfreier privatverkauf rücknahme garantie einmal zweimal
+        mal alle alles keine kein käufer trägt zzgl schachtel deckel ungeöffnet eingeschweißt folie bitte""",
+    "Italian": """il lo gli di che non con per una sono è della dello degli delle nuovo nuova usato usata gioco giochi
+        completo completa condizioni ottime ottimo buone spedizione spese mai giocato giocata vendo perfette perfetto
+        perfetta carte scatola imbustate imbustato sigillato sigillata espansione espansioni ancora solo volta volte
+        qualche alcuni come edizione incluse incluso ritiro mano prezzo""",
+    "French": """le les des est avec pour une dans pas très état jeu neuf neuve boîte boite joué jouée jouer jamais
+        envoi frais livraison règles cartes extension extensions sous blister bon bonne comme fois quelques vends
+        sont mais remise propre complet complète protégées et du""",
+    "Spanish": """el los las con para una es del muy estado juego juegos nuevo nueva completo completa como caja envío
+        envio gastos jugado jugada nunca precintado precintada enfundado enfundadas cartas perfecto vendo solo veces
+        sin desprecintado destroquelado expansión buen y""",
+    "Portuguese": """os uma não com para jogo novo nova como caixa envio portes jogado estado muito nunca selado
+        cartas perfeito vendo vezes em""",
+    "Polish": """nie jest stan gra gry nowa nowy używana karty koszulkach wysyłka odbiór raz razy pudełko idealny
+        bardzo dobry po się w z""",
+    "Dutch": """het een van niet met voor zijn ook maar spel gespeeld gespeelde nieuw nieuwe nieuwstaat compleet
+        verzenden verzendkosten ophalen staat goede zeer eenmaal keer ongespeeld kaarten doos""",
+}
+NOTE_WORDS = {lang: set(words.split()) for lang, words in NOTE_WORDS.items()}
+ENGLISH_WORDS = set("""the and is are with of for to in from not this that these played play once twice new condition like
+    very good great excellent perfect box cards shipping ship ships shipped only game games all have has had will would can
+    been some never opened unopened sealed sleeved unpunched punched complete includes included buyer seller price please
+    contact edition version copy still few times but or as on at be it my i you your if no any used unplayed shrink
+    shrinkwrapped wrap missing minor wear corner corners pick up pickup possible smoke free home pet pay pays paid
+    expansion rules language original""".split())
+
+
+def notes_language(notes: str) -> str | None:
+    """The language a note is written in if that is clearly not English, else None (English, mixed, too short)."""
+    words = re.findall(r"[^\W\d_]+", notes.lower())
+    english = sum(w in ENGLISH_WORDS for w in words)
+    hits, lang = max((sum(w in known for w in words), lang) for lang, known in NOTE_WORDS.items())
+    clear = hits >= 2 and hits > 2 * english
+    short = hits == 1 and english == 0 and len(words) <= 6
+    return lang if clear or short else None
+
+
+def language_check(level: int, notes: str) -> tuple[str | None, str]:
+    """(why to skip or None, line for the alert).
+
+    The game comes first: with little or no text in it any copy works, so the notes aren't checked.
+    Only if the text matters (or BGG has too few votes) do the copy's and the note's language count.
+    """
+    text = LANG_TEXT.get(level)
+    if 1 <= level <= LANG_OK:
+        return None, f"🌐 {text.capitalize()}: any language works, only the rulebook may differ"
+    if ENGLISH.search(notes):
+        return None, ""
+    if FOREIGN.search(notes):
+        return "not an English copy", ""
+    written = notes_language(notes)
+    if written:
+        return f"note is in {written}, so probably not an English copy", ""
+    return None, f"⚠️ Language not stated and {text}: ask first" if text else "⚠️ Language not stated: ask first"
 
 
 def key(name: str) -> str:
@@ -242,12 +304,13 @@ def find_matches(games: list[dict], listings: dict, seen: dict, now: datetime, l
             old = seen.get(x["id"])
             if old and x["price"] >= old[0]:   # alert again only if the price drops
                 continue
-            level, foreign = levels.get(g["id"], 0), is_foreign(x["notes"])
-            why = "other language" if foreign and not 1 <= level <= LANG_OK else shipping_problem(x["notes"])
+            level = levels.get(g["id"], 0)
+            why, language = language_check(level, x["notes"])
+            why = why or shipping_problem(x["notes"])
             if why:
                 print(f"  skipped ({why}): €{x['price']:.2f} {g['name']} | {x['notes'][:160]}")
                 continue
-            out.append({**x, "game": g, "typical": typical, "level": level, "foreign": foreign})
+            out.append({**x, "game": g, "typical": typical, "level": level, "language": language})
     return sorted(out, key=lambda m: m["price"])
 
 
@@ -267,17 +330,8 @@ def post(webhook: str, matches: list[dict], label: str) -> None:
             line += f" · typically ~€{m['typical']:.0f} on BGG"
         cond = CONDITIONS.get(m["condition"], m["condition"] or "condition unknown")
         desc = f"{line}\n{cond} · listed {m['date']:%d %b %Y}"
-        text = LANG_TEXT.get(m["level"])
-        if m["foreign"]:
-            desc += f"\n🌐 Not in English, but {text} (you may need an English rules PDF)"
-        elif ENGLISH.search(m["notes"]):
-            pass
-        elif m["level"] > LANG_OK:
-            desc += f"\n⚠️ Language not stated and {text}: ask first"
-        elif m["level"]:
-            desc += f"\n🌐 Language not stated, but {text}"
-        else:
-            desc += "\n⚠️ Language not stated: ask first"
+        if m["language"]:
+            desc += f"\n{m['language']}"
         if m["notes"]:
             desc += f"\n> {m['notes'][:300]}"
         embeds.append({"title": g["name"][:256], "url": m["url"], "description": desc,
@@ -317,16 +371,16 @@ def main() -> int:
         print("BGG returned nothing.", file=sys.stderr)
         return 1
 
-    if os.environ.get("AUDIT") == "1":   # check the shipping filter on every listing
-        unique = {x["id"]: x["notes"] for ls in listings.values() for x in ls if x["notes"]}
-        print(f"AUDIT {len(unique)} listings with notes")
-        for n in sorted(set(unique.values())):
-            why = shipping_problem(n)
-            if is_foreign(n):
-                m = FOREIGN.search(n).start()
-                print(f"AUDIT language | {n[max(0, m - 50):m + 80]}")
-            elif why:
-                print(f"AUDIT {why} | {n[:130]}")
+    if os.environ.get("AUDIT") == "1":   # dry runs: how the filters judge all listings, with samples
+        groups: dict[str, set] = {}
+        for gid, ls in listings.items():
+            for n in {x["notes"] for x in ls if x["notes"]}:
+                why, line = language_check(levels.get(gid, 0), n)
+                groups.setdefault(why or shipping_problem(n) or f"KEEP {line[:2]}", set()).add(n[:140])
+        for why, notes in sorted(groups.items()):
+            print(f"AUDIT {len(notes)} x {why}")
+            for n in random.Random(1).sample(sorted(notes), min(AUDIT_SAMPLES, len(notes))):
+                print(f"AUDIT   {why} | {n}")
 
     now = datetime.now(timezone.utc)
     deals_hook = os.environ.get("DISCORD_DEALS_WEBHOOK_URL") or webhook
@@ -337,7 +391,7 @@ def main() -> int:
         for m in matches:
             typ = f"~€{m['typical']:.0f}" if m["typical"] else "?"
             print(f"  €{m['price']:.2f} (max {m['game'].get('max_price')}, typical {typ}) "
-                  f"#{m['game'].get('rank', '-')} {m['game']['name']} | lang {m['level']}{' FOREIGN' if m['foreign'] else ''} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
+                  f"#{m['game'].get('rank', '-')} {m['game']['name']} | text {m['level'] or '?'} | {m['condition']} | {m['date']:%Y-%m-%d} | {m['notes'][:120]}")
         if label == "wishlist":
             print("  closest recent listings (price minus what you'd pay after shipping):")
             near = [(x["price"] + SHIPPING - g["max_price"], x["price"], g) for g in games
