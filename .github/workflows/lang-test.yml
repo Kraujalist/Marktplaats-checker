@@ -5,9 +5,14 @@ on:
 permissions:
   contents: read
 jobs:
-  sample:
+  dry-run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        part: [wish, deals, bgg]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,4 +23,4 @@ jobs:
           BGG_USERNAME: ${{ secrets.BGG_USERNAME }}
           BGG_TOKEN: ${{ secrets.BGG_TOKEN }}
           DRY_RUN: "1"
-        run: python -u lang_sample.py
+        run: python -u lang_test_live.py ${{ matrix.part }}
