@@ -816,10 +816,10 @@
 "t": 1798056294
 },
 "2651": {
-"median": 15.0,
-"n": 1,
+"median": null,
+"n": 0,
 "name": "Power Grid",
-"t": 1797192259
+"t": 1798328372
 },
 "2655": {
 "median": 12.0,
@@ -1732,6 +1732,12 @@
 "n": 6,
 "name": "Civilization",
 "t": 1796587442
+},
+"72125": {
+"median": null,
+"n": 0,
+"name": "Eclipse: New Dawn for the Galaxy",
+"t": 1798328366
 },
 "73171": {
 "median": 40.0,
