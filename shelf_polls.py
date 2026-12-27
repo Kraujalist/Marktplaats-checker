@@ -1,19 +1,25 @@
-"""Temporary: BGG player-count polls for the games on the Busi Trecias shelf."""
+"""Temporary: BGG player-count polls for the owned games in one public collection."""
 import os, re, sys, time
 import xml.etree.ElementTree as ET
 import requests
 
-PAGE = "https://busitrecias.lt/stalo-zaidimai/"
 API = "https://boardgamegeek.com/xmlapi2/thing"
 
-page = requests.get(PAGE, timeout=60, headers={"User-Agent": "shelf-check (personal use)"})
-page.raise_for_status()
-ids = list(dict.fromkeys(re.findall(r"boardgamegeek\.com/boardgame(?:expansion)?/(\d+)", page.text)))
-print("ids on page:", len(ids))
-if len(ids) < 100:
-    sys.exit("page did not contain the game list")
-
 auth = {"Authorization": "Bearer " + os.environ["BGG_TOKEN"]}
+for attempt in range(8):
+    r = requests.get("https://boardgamegeek.com/xmlapi2/collection",
+                     params={"username": "Gamelnn", "own": 1, "excludesubtype": "boardgameexpansion"},
+                     headers=auth, timeout=60)
+    if r.status_code == 200:
+        break
+    time.sleep(10 * (attempt + 1))
+else:
+    sys.exit(f"collection request failed with status {r.status_code}")
+root = ET.fromstring(r.content)
+if root.tag != "items":
+    sys.exit("BGG returned no collection for that username")
+ids = list(dict.fromkeys(i.get("objectid") for i in root.findall("item")))
+print("owned games:", len(ids))
 items = []
 for i in range(0, len(ids), 20):
     for attempt in range(5):
