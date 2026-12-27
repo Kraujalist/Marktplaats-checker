@@ -8,7 +8,7 @@ API = "https://boardgamegeek.com/xmlapi2/thing"
 auth = {"Authorization": "Bearer " + os.environ["BGG_TOKEN"]}
 for attempt in range(8):
     r = requests.get("https://boardgamegeek.com/xmlapi2/collection",
-                     params={"username": "Gamelnn", "own": 1, "excludesubtype": "boardgameexpansion"},
+                     params={"username": "GameInn", "own": 1, "excludesubtype": "boardgameexpansion"},
                      headers=auth, timeout=60)
     if r.status_code == 200:
         break
@@ -17,7 +17,7 @@ else:
     sys.exit(f"collection request failed with status {r.status_code}")
 root = ET.fromstring(r.content)
 if root.tag != "items":
-    sys.exit("BGG returned no collection for that username")
+    sys.exit("BGG returned no collection: " + " ".join(root.itertext()).strip()[:200])
 ids = list(dict.fromkeys(i.get("objectid") for i in root.findall("item")))
 print("owned games:", len(ids))
 items = []
