@@ -66,10 +66,10 @@
 "t": 1798071302
 },
 "121921": {
-"median": 30.0,
-"n": 6,
+"median": 35.0,
+"n": 7,
 "name": "Robinson Crusoe: Adventures on the Cursed Island",
-"t": 1796997855
+"t": 1798415245
 },
 "123260": {
 "median": 75.0,
@@ -108,10 +108,10 @@
 "t": 1797451470
 },
 "13": {
-"median": 45.0,
-"n": 11,
+"median": 49.0,
+"n": 5,
 "name": "Catan",
-"t": 1797797098
+"t": 1798415252
 },
 "133473": {
 "median": 7.5,
@@ -363,7 +363,7 @@
 "median": 50.0,
 "n": 1,
 "name": "The 7th Continent",
-"t": 1797797069
+"t": 1798415238
 },
 "180593": {
 "median": 30.0,
@@ -430,6 +430,12 @@
 "n": 5,
 "name": "Caylus",
 "t": 1795984080
+},
+"186751": {
+"median": 165.0,
+"n": 2,
+"name": "Mythic Battles: Pantheon",
+"t": 1798415240
 },
 "187645": {
 "median": null,
@@ -653,6 +659,12 @@
 "name": "Dinosaur Island",
 "t": 1797753896
 },
+"221965": {
+"median": 9.0,
+"n": 1,
+"name": "The Fox in the Forest",
+"t": 1798415247
+},
 "22345": {
 "median": null,
 "n": 0,
@@ -724,6 +736,12 @@
 "n": 6,
 "name": "Chronicles of Crime",
 "t": 1798013079
+},
+"241724": {
+"median": 22.5,
+"n": 6,
+"name": "Villagers",
+"t": 1798415261
 },
 "244228": {
 "median": 20.0,
@@ -1020,10 +1038,10 @@
 "t": 1796393071
 },
 "295374": {
-"median": 15.0,
-"n": 1,
+"median": null,
+"n": 0,
 "name": "Long Shot: The Dice Game",
-"t": 1796911467
+"t": 1798415254
 },
 "2955": {
 "median": 30.0,
@@ -1173,7 +1191,7 @@
 "median": 117.5,
 "n": 2,
 "name": "Dune: Imperium",
-"t": 1795984079
+"t": 1798415232
 },
 "318243": {
 "median": 16.25,
@@ -1421,11 +1439,17 @@
 "name": "Wingspan Asia",
 "t": 1796652278
 },
+"367150": {
+"median": null,
+"n": 0,
+"name": "Dune: War for Arrakis",
+"t": 1798415257
+},
 "367220": {
 "median": 10.0,
-"n": 2,
+"n": 1,
 "name": "Sea Salt & Paper",
-"t": 1796457851
+"t": 1798415264
 },
 "367966": {
 "median": 60.0,
