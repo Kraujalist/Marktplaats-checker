@@ -1,18 +1,13 @@
-name: Temporary language test
+name: Temporary shelf poll check
 on:
   push:
     branches: [lang-test]
 permissions:
   contents: read
 jobs:
-  dry-run:
+  polls:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        part: [wish, deals, bgg]
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,7 +15,5 @@ jobs:
           python-version: "3.12"
       - run: pip install requests
       - env:
-          BGG_USERNAME: ${{ secrets.BGG_USERNAME }}
           BGG_TOKEN: ${{ secrets.BGG_TOKEN }}
-          DRY_RUN: "1"
-        run: python -u lang_test_live.py ${{ matrix.part }}
+        run: python -u shelf_polls.py
