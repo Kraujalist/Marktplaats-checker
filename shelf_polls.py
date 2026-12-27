@@ -39,23 +39,22 @@ def val(item, path):
 
 rows = []
 for it in items:
-    best = val(it, "poll-summary[@name='suggested_numplayers']/result[@name='bestwith']")
-    nums = best.split("with", 1)[-1].split("player")[0]
-    listed = set()
-    for lo, hi in re.findall(r"(\d+)(?:\s*[\u2013-]\s*(\d+))?", nums):
-        listed.update(range(int(lo), int(hi or lo) + 1))
-    if 3 not in listed:
-        continue
     votes = {"Best": 0, "Recommended": 0, "Not Recommended": 0}
     for res in it.findall("poll[@name='suggested_numplayers']/results[@numplayers='3']/result"):
         votes[res.get("value")] = int(res.get("numvotes"))
-    total = sum(votes.values()) or 1
+    total = sum(votes.values())
     mech = [l.get("value") for l in it.findall("link[@type='boardgamemechanic']")]
-    tags = [m for m in mech if m.startswith(("Area", "Take That", "Variable Player", "Negotiation", "King of"))]
-    rows.append((float(val(it, "statistics/ratings/average")), it.find("name").get("value"), it.get("id"),
-                 round(100 * votes["Best"] / total), total, best,
-                 float(val(it, "statistics/ratings/averageweight")), val(it, "playingtime"), "; ".join(tags)))
+    cats = [l.get("value") for l in it.findall("link[@type='boardgamecategory']")]
+    conflict = [c for c in cats if c in ("Wargame", "Fighting", "Territory Building")]
+    conflict += [m for m in mech if m.startswith(("Area Majority", "King of"))]
+    rating = float(val(it, "statistics/ratings/average"))
+    ok = round(100 * (votes["Best"] + votes["Recommended"]) / total) if total else 0
+    if not conflict or total < 20 or ok < 70 or rating < 7.0:
+        continue
+    best = val(it, "poll-summary[@name='suggested_numplayers']/result[@name='bestwith']")
+    rows.append((rating, it.find("name").get("value"), round(100 * votes["Best"] / total), ok, total, best,
+                 float(val(it, "statistics/ratings/averageweight")), val(it, "playingtime"), "; ".join(conflict)))
 
-print("best at 3:", len(rows))
+print("conflict games that work at 3:", len(rows))
 for r in sorted(rows, reverse=True):
-    print("ROW|{1}|id {2}|rating {0:.1f}|best3 {3}% of {4}|{5}|weight {6:.1f}|{7} min|{8}".format(*r))
+    print("ROW|{1}|rating {0:.1f}|best3 {2}%|ok3 {3}% of {4}|{5}|weight {6:.1f}|{7} min|{8}".format(*r))
