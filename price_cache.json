@@ -12,10 +12,10 @@
 "t": 1798142662
 },
 "102652": {
-"median": 65.0,
+"median": 20.0,
 "n": 1,
 "name": "Sentinels of the Multiverse",
-"t": 1797105851
+"t": 1798553108
 },
 "102680": {
 "median": 45.0,
@@ -545,6 +545,12 @@
 "name": "Ticket to Ride: Rails & Sails",
 "t": 1798380270
 },
+"203420": {
+"median": 10.0,
+"n": 1,
+"name": "EXIT: The Game – The Abandoned Cabin",
+"t": 1798553092
+},
 "203993": {
 "median": 65.0,
 "n": 1,
@@ -695,6 +701,12 @@
 "name": "My Little Scythe",
 "t": 1798531451
 },
+"226522": {
+"median": 10.0,
+"n": 1,
+"name": "EXIT: The Game – Dead Man on the Orient Express",
+"t": 1798553088
+},
 "229220": {
 "median": 27.5,
 "n": 2,
@@ -712,6 +724,12 @@
 "n": 7,
 "name": "Azul",
 "t": 1798384753
+},
+"232405": {
+"median": null,
+"n": 0,
+"name": "Western Legends",
+"t": 1798553069
 },
 "233078": {
 "median": 105.0,
@@ -921,7 +939,7 @@
 "median": 10.0,
 "n": 8,
 "name": "Point Salad",
-"t": 1797062623
+"t": 1798553102
 },
 "276025": {
 "median": 37.5,
@@ -1343,6 +1361,12 @@
 "name": "Mille Fiori",
 "t": 1797235457
 },
+"346703": {
+"median": 29.25,
+"n": 2,
+"name": "7 Wonders: Architects",
+"t": 1798553112
+},
 "347703": {
 "median": 29.0,
 "n": 1,
@@ -1372,6 +1396,12 @@
 "n": 0,
 "name": "Trio",
 "t": 1796630629
+},
+"354934": {
+"median": null,
+"n": 0,
+"name": "Legacy of Yu",
+"t": 1798553076
 },
 "355093": {
 "median": 32.5,
@@ -1619,6 +1649,12 @@
 "name": "Bomb Busters",
 "t": 1797861890
 },
+"414317": {
+"median": 17.5,
+"n": 2,
+"name": "Harmonies",
+"t": 1798553083
+},
 "420087": {
 "median": 5.5,
 "n": 2,
@@ -1696,6 +1732,12 @@
 "n": 4,
 "name": "Take Time",
 "t": 1798380274
+},
+"444481": {
+"median": null,
+"n": 0,
+"name": "Star Wars: Battle of Hoth",
+"t": 1798553098
 },
 "446497": {
 "median": null,
@@ -1794,10 +1836,10 @@
 "t": 1798013088
 },
 "68448": {
-"median": 17.0,
-"n": 6,
+"median": 15.0,
+"n": 3,
 "name": "7 Wonders",
-"t": 1795984080
+"t": 1798553080
 },
 "70323": {
 "median": 22.5,
