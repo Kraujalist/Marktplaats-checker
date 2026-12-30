@@ -210,16 +210,16 @@
 "t": 1797667440
 },
 "154203": {
-"median": 18.75,
-"n": 4,
+"median": 20.0,
+"n": 2,
 "name": "Imperial Settlers",
-"t": 1798034663
+"t": 1798647357
 },
 "156009": {
 "median": 10.0,
 "n": 7,
 "name": "Port Royal",
-"t": 1797875666
+"t": 1798647366
 },
 "156129": {
 "median": 10.0,
@@ -821,6 +821,12 @@
 "name": "Underwater Cities",
 "t": 1795984079
 },
+"249277": {
+"median": null,
+"n": 0,
+"name": "Brazil: Imperial",
+"t": 1798647334
+},
 "2511": {
 "median": 20.0,
 "n": 1,
@@ -916,6 +922,12 @@
 "n": 1,
 "name": "Parks",
 "t": 1796393069
+},
+"266810": {
+"median": null,
+"n": 0,
+"name": "Paladins of the West Kingdom",
+"t": 1798647348
 },
 "271055": {
 "median": 70.0,
@@ -1043,6 +1055,12 @@
 "name": "Marvel Champions: The Card Game",
 "t": 1798617843
 },
+"285967": {
+"median": null,
+"n": 0,
+"name": "Ankh: Gods of Egypt",
+"t": 1798647343
+},
 "286063": {
 "median": null,
 "n": 0,
@@ -1102,6 +1120,12 @@
 "n": 4,
 "name": "Cascadia",
 "t": 1798293883
+},
+"296151": {
+"median": null,
+"n": 0,
+"name": "Viscounts of the West Kingdom",
+"t": 1798647338
 },
 "296912": {
 "median": null,
@@ -1403,6 +1427,12 @@
 "name": "The Guild of Merchant Explorers",
 "t": 1796479443
 },
+"351040": {
+"median": null,
+"n": 0,
+"name": "Ready Set Bet",
+"t": 1798647352
+},
 "352418": {
 "median": null,
 "n": 0,
@@ -1686,10 +1716,10 @@
 "t": 1796911471
 },
 "421006": {
-"median": null,
-"n": 0,
+"median": 10.0,
+"n": 2,
 "name": "The Lord of the Rings: Duel for Middle-earth",
-"t": 1797797115
+"t": 1798647362
 },
 "42215": {
 "median": 10.0,
@@ -1863,7 +1893,7 @@
 "median": 22.5,
 "n": 6,
 "name": "King of Tokyo",
-"t": 1797753882
+"t": 1798647331
 },
 "70919": {
 "median": null,
